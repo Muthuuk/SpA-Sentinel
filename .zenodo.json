@@ -1,0 +1,16 @@
+{
+  "title": "SpA-Sentinel: AI agent for ankylosing spondylitis - early detection, flare-or-infection checks, organ-spread risk and drug-choice support (research demonstrator)",
+  "upload_type": "software",
+  "description": "SpA-Sentinel is the companion tool to the ABH 2027 paper 'AI Agents for Predicting Ankylosing Spondylitis Flares and Extra-Spinal Spread'. It includes a web app (https://spa-sentinel.onrender.com) with early detection (NICE NG65 referral rule and a screening model trained on public NHANES 2009-2010 data), a raised-CRP flare-or-infection check, flare forecasting, organ-spread risk, drug-choice support with SHAP explanations, a patient inflammation alert card and an NHS ROI calculator. Research and teaching demonstrator only; the core models use synthetic data. Not a medical device.",
+  "creators": [
+    {
+      "name": "Ramachandran, Muthu",
+      "affiliation": "Forti5 Technologies Ltd, UK; CAIDS, University of South Africa",
+      "orcid": "0000-0002-5303-3100"
+    }
+  ],
+  "keywords": ["ankylosing spondylitis", "axial spondyloarthritis", "AI agent", "clinical decision support",
+               "explainable AI", "early detection", "NHANES", "rheumatology"],
+  "license": "MIT",
+  "access_right": "open"
+}

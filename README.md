@@ -9,7 +9,7 @@
 
 Companion code for the ABH 2027 paper:
 
-> Pandit, H. and Ramachandran, M. (2027) *AI Agents for Predicting Ankylosing Spondylitis Flares and Extra-Spinal Spread*. ABH 2027, Rome.
+> Ramachandran, M. (2027) *AI Agents for Predicting Ankylosing Spondylitis Flares and Extra-Spinal Spread*. ABH 2027, Rome.
 
 > **Research and teaching demonstrator only.** All data are synthetic. This software is not a medical device and must not be used to make decisions about real patients.
 
@@ -228,14 +228,13 @@ tests/          test_rules.py
 tools/          paper_figures.py, make_screenshots.py
 ```
 
-## Authors, citation and licence
+## Author, citation and licence
 
-- **Prof Hemant Pandit** – Leeds Institute of Rheumatic and Musculoskeletal Medicine (LIRMM), University of Leeds, Chapel Allerton Hospital, Leeds, UK
 - **Prof Muthu Ramachandran** – Forti5 Technologies Ltd, UK, and CAIDS, School of Computing, University of South Africa ([ORCID 0000-0002-5303-3100](https://orcid.org/0000-0002-5303-3100)) – maintainer
 
 ```bibtex
-@inproceedings{pandit2027spasentinel,
-  author    = {Pandit, Hemant and Ramachandran, Muthu},
+@inproceedings{ramachandran2027spasentinel,
+  author    = {Ramachandran, Muthu},
   title     = {AI Agents for Predicting Ankylosing Spondylitis Flares and Extra-Spinal Spread},
   booktitle = {Proceedings of ABH 2027},
   year      = {2027},

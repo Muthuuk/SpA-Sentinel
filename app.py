@@ -50,7 +50,7 @@ CONSENT_TEXT = f"""
 ## SpA-Sentinel: research tool notice
 
 SpA-Sentinel is a **research and teaching demonstrator** of an AI agent for ankylosing
-spondylitis (axial spondyloarthritis). It accompanies the ABH 2027 paper by Pandit and
+spondylitis (axial spondyloarthritis). It accompanies the ABH 2027 paper by Muthu
 Ramachandran.
 
 - All data and models are built on **synthetic (made-up) data**.
@@ -410,7 +410,7 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
 ### About SpA-Sentinel
 
 SpA-Sentinel is the companion tool to the ABH 2027 paper *AI Agents for Predicting Ankylosing Spondylitis
-Flares and Extra-Spinal Spread* (Pandit, H. and Ramachandran, M.).
+Flares and Extra-Spinal Spread* (Ramachandran, M.).
 
 **How it works.** The agent keeps each patient's own usual CRP, uses four prediction models
 (M1 flare forecast, M2 flare-or-infection, M3 organ-spread risk, M4 drug response), applies hard
