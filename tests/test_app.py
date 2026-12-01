@@ -39,3 +39,12 @@ def test_early_detection_tab_refers():
                                           False, False, False, False, False, False, "unknown", 8)
     assert head.startswith("### REFER")
     assert hasattr(fig, "savefig")
+
+
+def test_feedback_text_and_guide():
+    """The email fallback names the tool and every rating, and the guide lists each feature."""
+    import app
+    txt = app.feedback_text("GP", 4, 5, 3, "CRP check", "real data", "Maybe")
+    assert "SpA-Sentinel" in txt and "Trust in its advice (1-5): 3" in txt and app.FEEDBACK_EMAIL in txt
+    for feature in ["Early detection", "Raised CRP check", "Flare outlook", "Drug choice", "Alert card", "ROI calculator"]:
+        assert feature in app.START_MD

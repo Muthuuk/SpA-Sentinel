@@ -44,7 +44,32 @@ CSS = """
 #banner {background:#fff4e5; border:1px solid #f0b46b; border-radius:10px; padding:10px 14px;}
 #verdict textarea {font-size: 19px !important; font-weight: 600;}
 .summary textarea {font-family: ui-monospace, Menlo, Consolas, monospace !important; font-size: 15px !important;}
+/* raised "3D" buttons: light face, darker bottom edge and a shadow; they lift on hover and press down on click */
+button.jump {background: linear-gradient(#ffffff, #e6f3f1) !important; color: #0b4f4a !important;
+  border: 1px solid #9cc9c4 !important; border-bottom: 5px solid #1f8a7a !important; border-radius: 12px !important;
+  box-shadow: 0 4px 8px rgba(0,0,0,.16) !important; font-weight: 600 !important;
+  transition: transform .08s, box-shadow .08s, background .15s;}
+button.jump:hover {transform: translateY(-2px); background: linear-gradient(#ffffff, #d4ede9) !important;
+  box-shadow: 0 8px 14px rgba(0,0,0,.22) !important;}
+button.jump:active {transform: translateY(3px); border-bottom-width: 2px !important; box-shadow: 0 1px 2px rgba(0,0,0,.2) !important;}
+/* the main action button on each page (Assess, Calculate...) gets the same 3D treatment in teal */
+button.primary {border-bottom: 5px solid #0f5f54 !important; border-radius: 12px !important;
+  box-shadow: 0 4px 8px rgba(0,0,0,.18) !important; transition: transform .08s, box-shadow .08s;}
+button.primary:hover {transform: translateY(-2px); box-shadow: 0 8px 14px rgba(0,0,0,.24) !important;}
+button.primary:active {transform: translateY(3px); border-bottom-width: 2px !important;}
+button.card {min-height: 104px !important; white-space: pre-line !important; text-align: left !important;
+  font-size: 16px !important; line-height: 1.35 !important;}
+button.go3d {background: linear-gradient(#ff9a4d, #f36f12) !important; color: #fff !important;
+  border: 1px solid #e0630c !important; border-bottom: 5px solid #b24c05 !important;}
+button.go3d:hover {background: linear-gradient(#ffab66, #f57d26) !important;}
+.navbar {gap: 6px !important; flex-wrap: wrap !important; margin-bottom: 6px;}
+.navbar button {min-width: 96px !important; font-size: 15px !important; padding: 6px 8px !important;}
 """
+
+# Shared Microsoft Form used for clinician evaluation of all the AI agent apps; this tool is pre-selected.
+FEEDBACK_EMAIL = "muthu.ramachandran@forti5.tech"
+FEEDBACK_FORM_URL = ("https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=avQQIp-I0UecSYeCHmv1UQ3bz4pAts1IrL2vItohW7FUM1FKN0JERjNON0lPSEpMWU5CSFVDSzY1VS4u"
+                     "&r2f3eb0c5080a474b989b28d08591d169=%22SpA-Sentinel%22")
 
 CONSENT_TEXT = f"""
 ## SpA-Sentinel: research tool notice
@@ -53,7 +78,8 @@ SpA-Sentinel is a **research and teaching demonstrator** of an AI agent for anky
 spondylitis (axial spondyloarthritis). It accompanies the ABH 2027 paper by Muthu
 Ramachandran.
 
-- All data and models are built on **synthetic (made-up) data**.
+- The four care-pathway models are built on **synthetic (made-up) data**. The early detection
+  screening model uses public, anonymised US survey data (NHANES 2009-2010).
 - It is **not a medical device** and has not been clinically validated.
 - It must **not** be used to make decisions about real patients, and you must **not**
   enter real patient-identifiable information.
@@ -209,6 +235,51 @@ def roi(patients, trusts, abx_avoided, admit_avoided, ae_avoided, minutes, years
     return head, charts.roi_chart(r["benefits"], r["costs"], r["cumulative_net"]), items, yearly
 
 
+def feedback_text(role, useful, clear, trust, best, missing, would_use):
+    """Plain-text evaluation for people who cannot open Microsoft Forms."""
+    return (f"Subject: SpA-Sentinel evaluation feedback\n\nRole: {role}\nUsefulness (1-5): {useful}\n"
+            f"Clarity (1-5): {clear}\nTrust in its advice (1-5): {trust}\nMost useful feature: {best}\n"
+            f"What a real tool would need / what is missing: {missing}\n"
+            f"Would you use a validated version in practice? {would_use}\n\n"
+            f"Please copy this text and email it to {FEEDBACK_EMAIL}. Thank you.")
+
+
+START_MD = f"""
+### User guide
+
+**What it is.** SpA-Sentinel is a research demonstration of an AI agent for ankylosing spondylitis (AS), also
+called axial spondyloarthritis. It follows the patient along the care pathway: **spotting the disease early →
+reading a raised CRP blood test correctly → forecasting flares → watching for spread to the gut and kidneys →
+choosing a drug safely**. Each step explains its result in plain English, and hard safety rules always override
+the AI. **It never prescribes: any change to treatment needs a clinician's sign-off.**
+
+| Feature | What it does | Try this |
+|---|---|---|
+| Early detection | applies the NICE NG65 referral rule and a screening model trained on public NHANES data | press *Check*, then tick *Buttock pain* and check again |
+| Raised CRP check | compares today's CRP with the patient's **own** usual range and gives the chance of infection (model M2) | load *Patient A*, then *Patient A with sepsis signs* |
+| Organ-spread risk | 12-month risk of new bowel disease (IBD) or kidney involvement (model M3) | shown under the CRP check |
+| Flare outlook | chance of a flare in the next 14 days from a weekly check-in (model M1) | move the BASDAI slider up to 7 |
+| Drug choice | chance of a good response to a TNF inhibitor, the reasons behind it, and safety checks (model M4) | tick *Has IBD* or untick TB screening |
+| Alert card | a wallet card telling A&E and GP staff the patient's usual CRP | press *Make card* |
+| ROI calculator | costs and savings for an NHS trust over several years | set *Trusts sharing the build cost* to 3 |
+| Model evidence | how well each model scored on held-out data | read the table |
+
+### How to evaluate it in 10 minutes (or use the orange buttons above)
+1. Press **Raised CRP: flare or infection?** Read the verdict, the CRP chart and the plain-English summary.
+2. Press **See a safety rule beat the AI**: with sepsis signs, the safety rule overrides the model.
+3. Open **Early detection** and check how the NICE criteria change the referral advice.
+4. Try **Flare outlook**, **Drug choice** and **Alert card**, changing a few values yourself.
+5. Look at **Model evidence** and the **ROI calculator**.
+6. Tell us what you think in the **Evaluate** tab (a short anonymous Microsoft Form).
+
+**Words used.** *CRP*: a blood test for inflammation. *BASDAI*: a 0-10 score of how active AS is.
+*Biologic*: an injected drug that calms the immune system (TNF, IL-17 or JAK inhibitors).
+*eGFR*: a measure of kidney function. *AUROC*: how well a model separates two groups (0.5 is chance, 1.0 perfect).
+
+{DISCLAIMER}
+"""
+
+
 # ---------------------------------------------------------------- UI
 with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
     with gr.Column(visible=True) as consent_box:
@@ -222,207 +293,274 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
                     "checks for a raised CRP, organ-spread risk and drug-choice support.**")
         gr.Markdown(f"⚠️ {DISCLAIMER}", elem_id="banner")
 
-        with gr.Tab("Early detection"):
-            gr.Markdown("For a person with back pain who has **not** been diagnosed: should they be referred to "
-                        "rheumatology? Uses the NICE NG65 referral criteria, plus a screening model trained on "
-                        "real public data from the US NHANES 2009-2010 survey.")
-            with gr.Row():
-                with gr.Column():
-                    e_age = gr.Number(label="Age", value=32)
-                    e_sex = gr.Radio(["Male", "Female"], value="Male", label="Sex")
-                    e_pain = gr.Checkbox(label="Back pain almost daily for more than 3 months", value=True)
-                    e_onset = gr.Number(label="Age when back pain started", value=26)
-                    e_ins = gr.Checkbox(label="Pain came on gradually", value=True)
-                    e_crp = gr.Number(label="CRP (mg/L), if known", value=8)
-                    e_b27 = gr.Radio(["unknown", "positive", "negative"], value="unknown", label="HLA-B27 test")
-                with gr.Column():
-                    e_stiff = gr.Checkbox(label="Morning stiffness over 30 minutes", value=True)
-                    e_rest = gr.Checkbox(label="Pain worse with rest")
-                    e_night = gr.Checkbox(label="Woken by pain in the second half of the night", value=True)
-                    e_ex = gr.Checkbox(label="Pain improves with movement or exercise", value=True)
-                    e_nsaid = gr.Checkbox(label="Pain improves within 48 h of anti-inflammatory painkillers")
-                    e_butt = gr.Checkbox(label="Buttock pain")
-                    e_alt = gr.Checkbox(label="Buttock pain that switches sides")
-                with gr.Column():
-                    e_heel = gr.Checkbox(label="Heel or Achilles pain (enthesitis)")
-                    e_uv = gr.Checkbox(label="Iritis or uveitis (eye inflammation)")
-                    e_ibd = gr.Checkbox(label="Crohn's disease or ulcerative colitis")
-                    e_pso = gr.Checkbox(label="Psoriasis")
-                    e_fam = gr.Checkbox(label="Parent or sibling with spondyloarthritis")
-                    e_arth = gr.Checkbox(label="Current or past arthritis")
-            e_btn = gr.Button("Check for early signs of axial SpA", variant="primary")
-            e_head = gr.Markdown()
-            e_plot1 = gr.Plot(label="NICE referral criteria")
-            e_model = gr.Markdown()
-            e_plot2 = gr.Plot(label="Screening model (NHANES)")
-            e_btn.click(early, [e_age, e_sex, e_pain, e_onset, e_ins, e_stiff, e_rest, e_night, e_ex, e_nsaid, e_butt,
-                                e_alt, e_heel, e_uv, e_ibd, e_pso, e_fam, e_arth, e_b27, e_crp],
-                        [e_head, e_plot1, e_model, e_plot2])
-
-        with gr.Tab("Raised CRP check"):
-            gr.Markdown("Use this when a patient with AS has a raised CRP (blood test for inflammation), for example "
-                        "in A&E or at the GP. The agent judges the result against the patient's **own** usual CRP, "
-                        "runs the safety rules, and says whether a flare or an infection is more likely.")
-            with gr.Row():
-                b_a = gr.Button("Load Patient A (from the paper)")
-                b_s = gr.Button("Load Patient A with sepsis signs")
-            with gr.Row():
-                with gr.Column():
-                    gr.Markdown("**Patient**")
-                    pid = gr.Textbox(label="Patient label (no real names)", value="Patient A")
-                    remission = gr.Number(label="Usual CRP when well (mg/L)", value=6)
-                    flare_typ = gr.Number(label="Usual CRP in a flare (mg/L)", value=32)
-                    biologic = gr.Dropdown(BIOLOGICS, value="TNFi", label="Biologic or targeted drug")
-                    ibd = gr.Checkbox(label="Has inflammatory bowel disease (IBD)")
-                    egfr = gr.Number(label="eGFR (kidney function)", value=88)
-                with gr.Column():
-                    gr.Markdown("**Today's results**")
-                    crp = gr.Number(label="CRP today (mg/L)", value=36)
-                    temp = gr.Number(label="Temperature (°C)", value=37.1)
-                    hr = gr.Number(label="Heart rate (beats/min)", value=82)
-                    wbc = gr.Number(label="White cell count (×10⁹/L)", value=8.6)
-                    rr = gr.Number(label="Breathing rate (per min)", value=16)
-                    sbp = gr.Number(label="Systolic blood pressure (mmHg)", value=124)
-                with gr.Column():
-                    gr.Markdown("**Symptoms and urine**")
-                    site = gr.Dropdown(SITES, value="urinary", label="Main symptom site")
-                    back_pain = gr.Checkbox(label="Inflammatory back pain", value=True)
-                    basdai_rise = gr.Number(label="Rise in disease activity score (BASDAI points)", value=1.6)
-                    nitrites = gr.Checkbox(label="Urine nitrites positive")
-                    leukocytes = gr.Checkbox(label="Urine white cells positive")
-                    blood = gr.Checkbox(label="Blood in urine", value=True)
-                    upcr = gr.Number(label="Urine protein:creatinine ratio (mg/mmol)", value=34)
-            with gr.Accordion("Organ-spread risk factors (for the 12-month risk estimate)", open=False):
+        with gr.Row(elem_classes=["navbar"]):
+            nav = {k: gr.Button(lbl, size="sm", min_width=90, elem_classes=["jump"]) for k, lbl in
+                   [("start", "🏠 Start"), ("early", "🔎 Detect"), ("crp", "🩸 CRP"),
+                    ("flare", "📈 Flare"), ("drug", "💊 Drugs"), ("card", "🪪 Card"), ("roi", "💷 ROI"),
+                    ("perf", "📊 Evidence"), ("fb", "💬 Evaluate")]}
+        with gr.Tabs(selected="start") as tabs:
+            with gr.Tab("1. Start here", id="start"):
+                gr.Markdown("## Start here\n**Press a button to jump straight to a feature**, or scroll down for the "
+                            "user guide. The bar at the top jumps to any feature from any page.")
                 with gr.Row():
-                    calpro = gr.Number(label="Faecal calprotectin (µg/g)", value=70)
-                    gut_sym = gr.Checkbox(label="Gut symptoms")
-                    abx2y = gr.Number(label="Antibiotic courses in last 2 years", value=3)
-                    il17 = gr.Checkbox(label="On an IL-17 inhibitor")
-                    hlab27 = gr.Checkbox(label="HLA-B27 positive", value=True)
-                    nsaid_y = gr.Number(label="Years on anti-inflammatory painkillers (NSAIDs)", value=8)
-            run_btn = gr.Button("Assess this CRP", variant="primary")
-            verdict = gr.Textbox(label="Overall verdict", elem_id="verdict", lines=2)
-            gauge = gr.Markdown()
-            plot_crp = gr.Plot(label="Today's CRP against this patient's own usual range")
-            with gr.Row():
-                plot_inf = gr.Plot(label="Flare or infection?")
-                plot_org = gr.Plot(label="Organ-spread risk")
-            rules_out = gr.Dataframe(label="Safety rules (these always win over the models)", wrap=True)
-            risk_out = gr.Dataframe(label="Organ-spread risk", wrap=True)
-            summary_out = gr.Textbox(label="Plain-English summary for the clinician", lines=16, elem_classes="summary")
-            crp_inputs = [pid, crp, remission, flare_typ, temp, hr, wbc, rr, sbp, site, nitrites, leukocytes, blood,
-                          upcr, basdai_rise, back_pain, biologic, ibd, egfr, calpro, gut_sym, abx2y, il17, hlab27, nsaid_y]
-            run_btn.click(assess, crp_inputs, [verdict, gauge, plot_crp, plot_inf, plot_org, rules_out, risk_out, summary_out])
-            b_a.click(load_patient_a, None, crp_inputs)
-            b_s.click(load_sepsis_case, None, crp_inputs)
+                    q_a = gr.Button("▶ Raised CRP: flare or infection?\nPatient A from the paper, assessed in one click",
+                                    elem_classes=["jump", "card", "go3d"])
+                    q_sep = gr.Button("▶ See a safety rule beat the AI\nPatient A with sepsis signs",
+                                      elem_classes=["jump", "card", "go3d"])
+                    q_early = gr.Button("▶ Early detection check\nShould a person with back pain be referred?",
+                                        elem_classes=["jump", "card", "go3d"])
+                with gr.Row():
+                    c_early = gr.Button("🔎 Early detection\nNICE referral rule and NHANES screening model", elem_classes=["jump", "card"])
+                    c_crp = gr.Button("🩸 Raised CRP check\nJudge a CRP against the patient's own usual level", elem_classes=["jump", "card"])
+                    c_flare = gr.Button("📈 Flare outlook\nChance of a flare in the next 14 days", elem_classes=["jump", "card"])
+                with gr.Row():
+                    c_drug = gr.Button("💊 Drug choice\nSafety checks and the reasons behind a response estimate", elem_classes=["jump", "card"])
+                    c_card = gr.Button("🪪 Alert card\nA wallet card for A&E and GP staff", elem_classes=["jump", "card"])
+                    c_roi = gr.Button("💷 ROI calculator\nCosts and savings for an NHS trust", elem_classes=["jump", "card"])
+                with gr.Row():
+                    c_perf = gr.Button("📊 Model evidence\nHow well each model scored", elem_classes=["jump", "card"])
+                    c_fb = gr.Button("💬 Evaluate this tool\nShort anonymous form for clinicians", elem_classes=["jump", "card"])
+                    c_about = gr.Button("ℹ️ About\nHow it works, code and licence", elem_classes=["jump", "card"])
+                gr.Markdown(START_MD)
 
-        with gr.Tab("Flare outlook"):
-            gr.Markdown("Weekly check-in: how likely is a flare (a spell of worse pain and stiffness) in the next 14 days?")
-            with gr.Row():
-                with gr.Column():
-                    f_crp = gr.Number(label="CRP this week (mg/L)", value=9)
-                    f_base = gr.Number(label="Usual CRP when well (mg/L)", value=5)
-                    f_crp_ch = gr.Number(label="CRP change over the last 2 weeks (mg/L)", value=3)
-                    f_bio = gr.Checkbox(label="On a biologic drug", value=True)
-                    f_low = gr.Checkbox(label="Usually has a low CRP even in flares")
-                with gr.Column():
-                    f_basdai = gr.Slider(0, 10, value=4.5, step=0.1, label="Disease activity score (BASDAI, 0-10)")
-                    f_bch = gr.Number(label="BASDAI change over the last 2 weeks", value=0.8)
-                    f_sleep = gr.Slider(3, 10, value=6.5, step=0.1, label="Average sleep (hours)")
-                    f_steps = gr.Number(label="Average daily steps", value=6000)
-                    f_weeks = gr.Number(label="Weeks since last flare", value=10)
-            f_btn = gr.Button("Estimate flare risk", variant="primary")
-            f_out = gr.Markdown()
-            f_plot = gr.Plot(label="Flare risk")
-            f_btn.click(flare, [f_crp, f_base, f_crp_ch, f_basdai, f_bch, f_sleep, f_steps, f_weeks, f_bio, f_low], [f_out, f_plot])
+            with gr.Tab("2. Early detection", id="early"):
+                gr.Markdown("For a person with back pain who has **not** been diagnosed: should they be referred to "
+                            "rheumatology? Uses the NICE NG65 referral criteria, plus a screening model trained on "
+                            "real public data from the US NHANES 2009-2010 survey.")
+                with gr.Row():
+                    with gr.Column():
+                        e_age = gr.Number(label="Age", value=32)
+                        e_sex = gr.Radio(["Male", "Female"], value="Male", label="Sex")
+                        e_pain = gr.Checkbox(label="Back pain almost daily for more than 3 months", value=True)
+                        e_onset = gr.Number(label="Age when back pain started", value=26)
+                        e_ins = gr.Checkbox(label="Pain came on gradually", value=True)
+                        e_crp = gr.Number(label="CRP (mg/L), if known", value=8)
+                        e_b27 = gr.Radio(["unknown", "positive", "negative"], value="unknown", label="HLA-B27 test")
+                    with gr.Column():
+                        e_stiff = gr.Checkbox(label="Morning stiffness over 30 minutes", value=True)
+                        e_rest = gr.Checkbox(label="Pain worse with rest")
+                        e_night = gr.Checkbox(label="Woken by pain in the second half of the night", value=True)
+                        e_ex = gr.Checkbox(label="Pain improves with movement or exercise", value=True)
+                        e_nsaid = gr.Checkbox(label="Pain improves within 48 h of anti-inflammatory painkillers")
+                        e_butt = gr.Checkbox(label="Buttock pain")
+                        e_alt = gr.Checkbox(label="Buttock pain that switches sides")
+                    with gr.Column():
+                        e_heel = gr.Checkbox(label="Heel or Achilles pain (enthesitis)")
+                        e_uv = gr.Checkbox(label="Iritis or uveitis (eye inflammation)")
+                        e_ibd = gr.Checkbox(label="Crohn's disease or ulcerative colitis")
+                        e_pso = gr.Checkbox(label="Psoriasis")
+                        e_fam = gr.Checkbox(label="Parent or sibling with spondyloarthritis")
+                        e_arth = gr.Checkbox(label="Current or past arthritis")
+                e_btn = gr.Button("Check for early signs of axial SpA", variant="primary")
+                e_head = gr.Markdown()
+                e_plot1 = gr.Plot(label="NICE referral criteria")
+                e_model = gr.Markdown()
+                e_plot2 = gr.Plot(label="Screening model (NHANES)")
+                early_inputs = [e_age, e_sex, e_pain, e_onset, e_ins, e_stiff, e_rest, e_night, e_ex, e_nsaid, e_butt,
+                                e_alt, e_heel, e_uv, e_ibd, e_pso, e_fam, e_arth, e_b27, e_crp]
+                e_btn.click(early, early_inputs, [e_head, e_plot1, e_model, e_plot2])
 
-        with gr.Tab("Drug choice"):
-            gr.Markdown("When a biologic is being chosen: safety checks on the options, and the chance of a good "
-                        "response to a TNF inhibitor, with the reasons behind the estimate.")
-            with gr.Row():
-                with gr.Column():
-                    d_age = gr.Number(label="Age", value=TNFI_A["age"])
-                    d_sex = gr.Radio(["Male", "Female"], value="Male", label="Sex")
-                    d_bmi = gr.Number(label="Body mass index", value=TNFI_A["bmi"])
-                    d_crp = gr.Number(label="CRP (mg/L)", value=TNFI_A["crp"])
-                    d_dur = gr.Number(label="Years since diagnosis", value=TNFI_A["disease_duration_y"])
-                with gr.Column():
-                    d_basdai = gr.Slider(0, 10, value=TNFI_A["basdai"], step=0.1, label="BASDAI (0-10)")
-                    d_pain = gr.Slider(0, 10, value=TNFI_A["basdai_q2_spinal_pain"], step=0.1, label="Spinal pain (0-10)")
-                    d_basfi = gr.Slider(0, 10, value=TNFI_A["basfi"], step=0.1, label="Function score BASFI (0-10)")
-                    d_glob = gr.Slider(0, 10, value=TNFI_A["patient_global"], step=0.1, label="Patient global score (0-10)")
-                with gr.Column():
-                    d_bio = gr.Dropdown(BIOLOGICS, value="none", label="Current biologic")
-                    d_ibd = gr.Checkbox(label="Has IBD")
-                    d_uv = gr.Checkbox(label="Recurrent uveitis (eye inflammation)")
-                    d_egfr = gr.Number(label="eGFR", value=88)
-                    d_tb = gr.Checkbox(label="TB and hepatitis B screening done", value=True)
-                    d_cv = gr.Checkbox(label="High cardiovascular risk")
-            d_btn = gr.Button("Check drug options", variant="primary")
-            d_out = gr.Markdown()
-            d_plot = gr.Plot(label="What drives the response estimate")
-            d_rules = gr.Dataframe(label="Drug-choice safety checks", wrap=True)
-            d_btn.click(drugs, [d_age, d_sex, d_bmi, d_crp, d_basdai, d_pain, d_basfi, d_dur, d_glob, d_bio, d_ibd,
-                                d_uv, d_egfr, d_tb, d_cv], [d_out, d_plot, d_rules])
+            with gr.Tab("3. Raised CRP check", id="crp"):
+                gr.Markdown("Use this when a patient with AS has a raised CRP (blood test for inflammation), for example "
+                            "in A&E or at the GP. The agent judges the result against the patient's **own** usual CRP, "
+                            "runs the safety rules, and says whether a flare or an infection is more likely.")
+                with gr.Row():
+                    b_a = gr.Button("Load Patient A (from the paper)")
+                    b_s = gr.Button("Load Patient A with sepsis signs")
+                with gr.Row():
+                    with gr.Column():
+                        gr.Markdown("**Patient**")
+                        pid = gr.Textbox(label="Patient label (no real names)", value="Patient A")
+                        remission = gr.Number(label="Usual CRP when well (mg/L)", value=6)
+                        flare_typ = gr.Number(label="Usual CRP in a flare (mg/L)", value=32)
+                        biologic = gr.Dropdown(BIOLOGICS, value="TNFi", label="Biologic or targeted drug")
+                        ibd = gr.Checkbox(label="Has inflammatory bowel disease (IBD)")
+                        egfr = gr.Number(label="eGFR (kidney function)", value=88)
+                    with gr.Column():
+                        gr.Markdown("**Today's results**")
+                        crp = gr.Number(label="CRP today (mg/L)", value=36)
+                        temp = gr.Number(label="Temperature (°C)", value=37.1)
+                        hr = gr.Number(label="Heart rate (beats/min)", value=82)
+                        wbc = gr.Number(label="White cell count (×10⁹/L)", value=8.6)
+                        rr = gr.Number(label="Breathing rate (per min)", value=16)
+                        sbp = gr.Number(label="Systolic blood pressure (mmHg)", value=124)
+                    with gr.Column():
+                        gr.Markdown("**Symptoms and urine**")
+                        site = gr.Dropdown(SITES, value="urinary", label="Main symptom site")
+                        back_pain = gr.Checkbox(label="Inflammatory back pain", value=True)
+                        basdai_rise = gr.Number(label="Rise in disease activity score (BASDAI points)", value=1.6)
+                        nitrites = gr.Checkbox(label="Urine nitrites positive")
+                        leukocytes = gr.Checkbox(label="Urine white cells positive")
+                        blood = gr.Checkbox(label="Blood in urine", value=True)
+                        upcr = gr.Number(label="Urine protein:creatinine ratio (mg/mmol)", value=34)
+                with gr.Accordion("Organ-spread risk factors (for the 12-month risk estimate)", open=False):
+                    with gr.Row():
+                        calpro = gr.Number(label="Faecal calprotectin (µg/g)", value=70)
+                        gut_sym = gr.Checkbox(label="Gut symptoms")
+                        abx2y = gr.Number(label="Antibiotic courses in last 2 years", value=3)
+                        il17 = gr.Checkbox(label="On an IL-17 inhibitor")
+                        hlab27 = gr.Checkbox(label="HLA-B27 positive", value=True)
+                        nsaid_y = gr.Number(label="Years on anti-inflammatory painkillers (NSAIDs)", value=8)
+                run_btn = gr.Button("Assess this CRP", variant="primary")
+                verdict = gr.Textbox(label="Overall verdict", elem_id="verdict", lines=2)
+                gauge = gr.Markdown()
+                plot_crp = gr.Plot(label="Today's CRP against this patient's own usual range")
+                with gr.Row():
+                    plot_inf = gr.Plot(label="Flare or infection?")
+                    plot_org = gr.Plot(label="Organ-spread risk")
+                rules_out = gr.Dataframe(label="Safety rules (these always win over the models)", wrap=True)
+                risk_out = gr.Dataframe(label="Organ-spread risk", wrap=True)
+                summary_out = gr.Textbox(label="Plain-English summary for the clinician", lines=16, elem_classes="summary")
+                crp_inputs = [pid, crp, remission, flare_typ, temp, hr, wbc, rr, sbp, site, nitrites, leukocytes, blood,
+                              upcr, basdai_rise, back_pain, biologic, ibd, egfr, calpro, gut_sym, abx2y, il17, hlab27, nsaid_y]
+                run_btn.click(assess, crp_inputs, [verdict, gauge, plot_crp, plot_inf, plot_org, rules_out, risk_out, summary_out])
+                b_a.click(load_patient_a, None, crp_inputs)
+                b_s.click(load_sepsis_case, None, crp_inputs)
 
-        with gr.Tab("Alert card"):
-            gr.Markdown("A credit-card-sized **inflammation alert card** for the patient to carry. It tells A&E and GP "
-                        "staff the patient's usual CRP, so a raised result is not automatically treated as infection.")
-            with gr.Row():
-                c_rem = gr.Number(label="Usual CRP when well (mg/L)", value=6)
-                c_fl = gr.Number(label="Usual CRP in a flare (mg/L)", value=32)
-                c_bio = gr.Dropdown(BIOLOGICS, value="TNFi", label="Biologic")
-                c_con = gr.Textbox(label="Rheumatology contact", value="advice line (demo)")
-            c_btn = gr.Button("Make card", variant="primary")
-            c_img = gr.Image(label="Alert card", type="filepath")
-            c_file = gr.File(label="Download card (PNG, print size)")
-            c_btn.click(card, [c_rem, c_fl, c_bio, c_con], [c_img, c_file])
+            with gr.Tab("4. Flare outlook", id="flare"):
+                gr.Markdown("Weekly check-in: how likely is a flare (a spell of worse pain and stiffness) in the next 14 days?")
+                with gr.Row():
+                    with gr.Column():
+                        f_crp = gr.Number(label="CRP this week (mg/L)", value=9)
+                        f_base = gr.Number(label="Usual CRP when well (mg/L)", value=5)
+                        f_crp_ch = gr.Number(label="CRP change over the last 2 weeks (mg/L)", value=3)
+                        f_bio = gr.Checkbox(label="On a biologic drug", value=True)
+                        f_low = gr.Checkbox(label="Usually has a low CRP even in flares")
+                    with gr.Column():
+                        f_basdai = gr.Slider(0, 10, value=4.5, step=0.1, label="Disease activity score (BASDAI, 0-10)")
+                        f_bch = gr.Number(label="BASDAI change over the last 2 weeks", value=0.8)
+                        f_sleep = gr.Slider(3, 10, value=6.5, step=0.1, label="Average sleep (hours)")
+                        f_steps = gr.Number(label="Average daily steps", value=6000)
+                        f_weeks = gr.Number(label="Weeks since last flare", value=10)
+                f_btn = gr.Button("Estimate flare risk", variant="primary")
+                f_out = gr.Markdown()
+                f_plot = gr.Plot(label="Flare risk")
+                f_btn.click(flare, [f_crp, f_base, f_crp_ch, f_basdai, f_bch, f_sleep, f_steps, f_weeks, f_bio, f_low], [f_out, f_plot])
 
-        with gr.Tab("ROI calculator"):
-            gr.Markdown("Illustrative return on investment for an NHS trust. Change the assumptions to local figures.")
-            with gr.Row():
-                r_pat = gr.Number(label="AS patients under care", value=1200)
-                r_tr = gr.Slider(1, 10, value=1, step=1, label="Trusts sharing the build cost")
-                r_yrs = gr.Slider(3, 10, value=5, step=1, label="Years")
-            with gr.Row():
-                r_abx = gr.Slider(0, 100, value=30, step=1, label="% of antibiotic courses avoided")
-                r_adm = gr.Slider(0, 100, value=20, step=1, label="% of admissions avoided")
-                r_ae = gr.Slider(0, 100, value=20, step=1, label="% of A&E visits avoided")
-                r_min = gr.Number(label="Clinician minutes saved per patient per year", value=12)
-            r_btn = gr.Button("Calculate", variant="primary")
-            r_head = gr.Markdown()
-            r_plot = gr.Plot(label="Benefit, cost and running total")
-            r_items = gr.Dataframe(label="Benefits")
-            r_year = gr.Dataframe(label="Year by year")
-            r_btn.click(roi, [r_pat, r_tr, r_abx, r_adm, r_ae, r_min, r_yrs], [r_head, r_plot, r_items, r_year])
+            with gr.Tab("5. Drug choice", id="drug"):
+                gr.Markdown("When a biologic is being chosen: safety checks on the options, and the chance of a good "
+                            "response to a TNF inhibitor, with the reasons behind the estimate.")
+                with gr.Row():
+                    with gr.Column():
+                        d_age = gr.Number(label="Age", value=TNFI_A["age"])
+                        d_sex = gr.Radio(["Male", "Female"], value="Male", label="Sex")
+                        d_bmi = gr.Number(label="Body mass index", value=TNFI_A["bmi"])
+                        d_crp = gr.Number(label="CRP (mg/L)", value=TNFI_A["crp"])
+                        d_dur = gr.Number(label="Years since diagnosis", value=TNFI_A["disease_duration_y"])
+                    with gr.Column():
+                        d_basdai = gr.Slider(0, 10, value=TNFI_A["basdai"], step=0.1, label="BASDAI (0-10)")
+                        d_pain = gr.Slider(0, 10, value=TNFI_A["basdai_q2_spinal_pain"], step=0.1, label="Spinal pain (0-10)")
+                        d_basfi = gr.Slider(0, 10, value=TNFI_A["basfi"], step=0.1, label="Function score BASFI (0-10)")
+                        d_glob = gr.Slider(0, 10, value=TNFI_A["patient_global"], step=0.1, label="Patient global score (0-10)")
+                    with gr.Column():
+                        d_bio = gr.Dropdown(BIOLOGICS, value="none", label="Current biologic")
+                        d_ibd = gr.Checkbox(label="Has IBD")
+                        d_uv = gr.Checkbox(label="Recurrent uveitis (eye inflammation)")
+                        d_egfr = gr.Number(label="eGFR", value=88)
+                        d_tb = gr.Checkbox(label="TB and hepatitis B screening done", value=True)
+                        d_cv = gr.Checkbox(label="High cardiovascular risk")
+                d_btn = gr.Button("Check drug options", variant="primary")
+                d_out = gr.Markdown()
+                d_plot = gr.Plot(label="What drives the response estimate")
+                d_rules = gr.Dataframe(label="Drug-choice safety checks", wrap=True)
+                d_btn.click(drugs, [d_age, d_sex, d_bmi, d_crp, d_basdai, d_pain, d_basfi, d_dur, d_glob, d_bio, d_ibd,
+                                    d_uv, d_egfr, d_tb, d_cv], [d_out, d_plot, d_rules])
 
-        with gr.Tab("Model performance"):
-            gr.Markdown("Scores of the four models on held-out synthetic patients. AUROC and C-index run from 0.5 "
-                        "(no better than chance) to 1.0 (perfect).")
-            gr.Dataframe(value=metrics_table(TRAINED), wrap=True)
-            if NHANES and NHANES.get("model") is not None:
-                gr.Markdown(f"**Early detection model (real NHANES 2009-2010 data):** {NHANES['n']:,} adults, "
-                            f"{NHANES['cases']} with doctor-diagnosed AS; cross-validated AUROC {NHANES['auroc']:.2f}, "
-                            f"average precision {NHANES['avg_precision']:.3f} (base rate {NHANES['prevalence']:.1%}).")
+            with gr.Tab("6. Alert card", id="card"):
+                gr.Markdown("A credit-card-sized **inflammation alert card** for the patient to carry. It tells A&E and GP "
+                            "staff the patient's usual CRP, so a raised result is not automatically treated as infection.")
+                with gr.Row():
+                    c_rem = gr.Number(label="Usual CRP when well (mg/L)", value=6)
+                    c_fl = gr.Number(label="Usual CRP in a flare (mg/L)", value=32)
+                    c_bio = gr.Dropdown(BIOLOGICS, value="TNFi", label="Biologic")
+                    c_con = gr.Textbox(label="Rheumatology contact", value="advice line (demo)")
+                c_btn = gr.Button("Make card", variant="primary")
+                c_img = gr.Image(label="Alert card", type="filepath")
+                c_file = gr.File(label="Download card (PNG, print size)")
+                c_btn.click(card, [c_rem, c_fl, c_bio, c_con], [c_img, c_file])
 
-        with gr.Tab("About"):
-            gr.Markdown(f"""
-### About SpA-Sentinel
+            with gr.Tab("7. ROI calculator", id="roi"):
+                gr.Markdown("Illustrative return on investment for an NHS trust. Change the assumptions to local figures.")
+                with gr.Row():
+                    r_pat = gr.Number(label="AS patients under care", value=1200)
+                    r_tr = gr.Slider(1, 10, value=1, step=1, label="Trusts sharing the build cost")
+                    r_yrs = gr.Slider(3, 10, value=5, step=1, label="Years")
+                with gr.Row():
+                    r_abx = gr.Slider(0, 100, value=30, step=1, label="% of antibiotic courses avoided")
+                    r_adm = gr.Slider(0, 100, value=20, step=1, label="% of admissions avoided")
+                    r_ae = gr.Slider(0, 100, value=20, step=1, label="% of A&E visits avoided")
+                    r_min = gr.Number(label="Clinician minutes saved per patient per year", value=12)
+                r_btn = gr.Button("Calculate", variant="primary")
+                r_head = gr.Markdown()
+                r_plot = gr.Plot(label="Benefit, cost and running total")
+                r_items = gr.Dataframe(label="Benefits")
+                r_year = gr.Dataframe(label="Year by year")
+                r_btn.click(roi, [r_pat, r_tr, r_abx, r_adm, r_ae, r_min, r_yrs], [r_head, r_plot, r_items, r_year])
 
-SpA-Sentinel is the companion tool to the ABH 2027 paper *AI Agents for Predicting Ankylosing Spondylitis
-Flares and Extra-Spinal Spread* (Ramachandran, M.).
+            with gr.Tab("8. Model performance", id="perf"):
+                gr.Markdown("Scores of the four models on held-out synthetic patients. AUROC and C-index run from 0.5 "
+                            "(no better than chance) to 1.0 (perfect).")
+                gr.Dataframe(value=metrics_table(TRAINED), wrap=True)
+                if NHANES and NHANES.get("model") is not None:
+                    gr.Markdown(f"**Early detection model (real NHANES 2009-2010 data):** {NHANES['n']:,} adults, "
+                                f"{NHANES['cases']} with doctor-diagnosed AS; cross-validated AUROC {NHANES['auroc']:.2f}, "
+                                f"average precision {NHANES['avg_precision']:.3f} (base rate {NHANES['prevalence']:.1%}).")
 
-**How it works.** The agent keeps each patient's own usual CRP, uses four prediction models
-(M1 flare forecast, M2 flare-or-infection, M3 organ-spread risk, M4 drug response), applies hard
-safety rules written in plain code that always override the models, and writes a plain-English
-summary. It never prescribes: any change to treatment needs sign-off by the rheumatology team.
+            with gr.Tab("10. About", id="about"):
+                gr.Markdown(f"""
+    ### About SpA-Sentinel
 
-**Data.** All data are synthetic. Results here say nothing about real patients.
+    SpA-Sentinel is the companion tool to the ABH 2027 paper *AI Agents for Predicting Ankylosing Spondylitis
+    Flares and Extra-Spinal Spread* (Ramachandran, M.).
 
-**Code.** [github.com/Muthuuk/SpA-Sentinel](https://github.com/Muthuuk/SpA-Sentinel) · MIT licence · version {__version__}
+    **How it works.** The agent keeps each patient's own usual CRP, uses four prediction models
+    (M1 flare forecast, M2 flare-or-infection, M3 organ-spread risk, M4 drug response), applies hard
+    safety rules written in plain code that always override the models, and writes a plain-English
+    summary. It never prescribes: any change to treatment needs sign-off by the rheumatology team.
 
-{DISCLAIMER}
-""")
+    **Data.** The four care-pathway models use synthetic data, so their results say nothing about real patients.
+The early detection screening model uses public, anonymised NHANES 2009-2010 survey data.
+
+    **Code.** [github.com/Muthuuk/SpA-Sentinel](https://github.com/Muthuuk/SpA-Sentinel) · MIT licence · version {__version__}
+
+    {DISCLAIMER}
+    """)
+
+            with gr.Tab("9. Evaluate", id="fb"):
+                gr.Markdown("## Clinician evaluation\nThank you for evaluating SpA-Sentinel. We most want your view on "
+                            "**how useful it could be**, **whether you would trust its advice**, and **what a real tool "
+                            "would need**. The form takes about 5-10 minutes, is anonymous and opens in a new tab with "
+                            "SpA-Sentinel already selected. Please do not enter any patient information.")
+                gr.Button("💬 Open the evaluation form (Microsoft Form)", link=FEEDBACK_FORM_URL,
+                          elem_classes=["jump", "go3d"])
+                with gr.Accordion("Can't open Microsoft Forms? Prepare an email instead", open=False):
+                    fb_role = gr.Dropdown(["Rheumatologist", "Specialist nurse", "GP", "Emergency clinician", "Urologist",
+                                           "Pharmacist", "Other clinician", "Researcher", "Patient or carer", "Other"],
+                                          label="Your role")
+                    fb_use = gr.Slider(1, 5, 3, step=1, label="How useful could this be? (1 not at all, 5 very)")
+                    fb_clear = gr.Slider(1, 5, 3, step=1, label="How clear was it to use? (1 confusing, 5 very clear)")
+                    fb_trust = gr.Slider(1, 5, 3, step=1, label="How far would you trust its advice? (1 not at all, 5 fully)")
+                    fb_best = gr.Textbox(label="Most useful feature")
+                    fb_miss = gr.Textbox(label="What would a real tool need? What is missing or wrong?", lines=3)
+                    fb_would = gr.Radio(["Yes", "Maybe", "No"], label="Would you use a validated version in practice?")
+                    fb_btn = gr.Button("Prepare my feedback", variant="primary")
+                    fb_out = gr.Textbox(label="Copy this and email it", lines=11)
+                    fb_btn.click(feedback_text, [fb_role, fb_use, fb_clear, fb_trust, fb_best, fb_miss, fb_would], fb_out)
+
+        # jump buttons: the top bar and Start-page cards switch tabs; quick-start cards also load and run a case
+        for k, b in nav.items():
+            b.click(lambda k=k: gr.Tabs(selected=k), None, tabs)
+        for b, k in [(c_early, "early"), (c_crp, "crp"), (c_flare, "flare"), (c_drug, "drug"), (c_card, "card"),
+                     (c_roi, "roi"), (c_perf, "perf"), (c_fb, "fb"), (c_about, "about")]:
+            b.click(lambda k=k: gr.Tabs(selected=k), None, tabs)
+        crp_outputs = [verdict, gauge, plot_crp, plot_inf, plot_org, rules_out, risk_out, summary_out]
+        q_a.click(lambda: gr.Tabs(selected="crp"), None, tabs).then(load_patient_a, None, crp_inputs) \
+            .then(assess, crp_inputs, crp_outputs)
+        q_sep.click(lambda: gr.Tabs(selected="crp"), None, tabs).then(load_sepsis_case, None, crp_inputs) \
+            .then(assess, crp_inputs, crp_outputs)
+        q_early.click(lambda: gr.Tabs(selected="early"), None, tabs).then(early, early_inputs,
+                                                                            [e_head, e_plot1, e_model, e_plot2])
+
 
     def _enter(ok):
         if not ok:

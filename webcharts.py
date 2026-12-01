@@ -24,6 +24,12 @@ def _fig(h=2.4):
     return fig, ax
 
 
+def _finish(fig, pad_in=0.45):
+    """Lay out the figure, leaving a strip at the top for the label badge Gradio draws over plots."""
+    h = fig.get_figheight()
+    fig.tight_layout(rect=[0, 0, 1, 1 - pad_in / h])
+
+
 def crp_range(remission: float, flare: float, today: float):
     """Today's CRP against this patient's own usual range (same band the agent uses)."""
     lo, hi = remission * 1.5, flare * 1.4
@@ -41,22 +47,22 @@ def crp_range(remission: float, flare: float, today: float):
     ax.text(today, 0.12, f"today {today:g}", ha="center", fontsize=12, fontweight="bold")
     ax.set_xlim(0, top); ax.set_ylim(0, 1); ax.set_yticks([])
     ax.set_xlabel("CRP (mg/L)")
-    fig.tight_layout()
+    _finish(fig)
     return fig
 
 
 def infection_bar(p: float, threshold: float):
     """Infection probability from model M2 with the safety cut-off marked."""
-    fig, ax = _fig(1.9)
+    fig, ax = _fig(2.2)
     colour = RED if p >= threshold else TEAL
     ax.barh([0], [1], color=GREY, alpha=0.35, height=0.5)
     ax.barh([0], [p], color=colour, height=0.5)
     ax.axvline(threshold, color=INK, lw=2, ls="--")
-    ax.text(threshold, 0.42, f" safety cut-off {threshold:.2f}", fontsize=10, va="bottom")
+    ax.text(threshold, 0.32, f" safety cut-off {threshold:.2f}", fontsize=10, va="bottom")
     ax.text(min(p + 0.02, 0.8), 0, f"{p:.2f}", va="center", fontsize=13, fontweight="bold")
-    ax.set_xlim(0, 1); ax.set_yticks([])
-    ax.set_xlabel("Chance that an infection is causing the raised CRP (model M2)")
-    fig.tight_layout()
+    ax.set_xlim(0, 1); ax.set_ylim(-0.4, 0.75); ax.set_yticks([])
+    ax.set_xlabel("Chance that an infection is causing the raised CRP (model M2)", fontsize=10)
+    _finish(fig)
     return fig
 
 
@@ -71,22 +77,22 @@ def organ_risk(ibd: float, kidney: float):
     ax.set_xlim(0, max(10, max(vals) * 1.4))
     ax.invert_yaxis()
     ax.set_xlabel("Estimated risk in the next 12 months (%)")
-    fig.tight_layout()
+    _finish(fig)
     return fig
 
 
 def flare_gauge(p: float):
     """Flare chance in the next 14 days (model M1) on a low / moderate / high scale."""
-    fig, ax = _fig(1.9)
+    fig, ax = _fig(2.3)
     ax.axvspan(0, 25, color=TEAL, alpha=0.2); ax.axvspan(25, 50, color=ORANGE, alpha=0.22)
     ax.axvspan(50, 100, color=RED, alpha=0.15)
     for x, t in [(12.5, "low"), (37.5, "moderate"), (75, "high")]:
         ax.text(x, 0.88, t, ha="center", fontsize=11, color=INK)
-    ax.plot([p * 100], [0.45], marker="v", ms=20, color=INK)
-    ax.text(p * 100, 0.12, f"{p:.0%}", ha="center", fontsize=14, fontweight="bold")
+    ax.plot([p * 100], [0.55], marker="v", ms=16, color=INK)
+    ax.text(p * 100 + 2.5, 0.5, f"{p:.0%}", ha="left", va="center", fontsize=14, fontweight="bold")
     ax.set_xlim(0, 100); ax.set_ylim(0, 1); ax.set_yticks([])
     ax.set_xlabel("Chance of a flare in the next 14 days (%)")
-    fig.tight_layout()
+    _finish(fig)
     return fig
 
 
@@ -103,7 +109,7 @@ def shap_bars(contrib):
     ax.axvline(0, color=INK, lw=1)
     ax.invert_yaxis()
     ax.set_xlabel("Pushes the chance of response  ← down  |  up →")
-    fig.tight_layout()
+    _finish(fig)
     return fig
 
 
@@ -120,7 +126,7 @@ def roi_chart(benefits, costs, cumulative):
     ax.set_xticks(years, [f"Y{y}" for y in years])
     ax.set_ylabel("£ thousands")
     ax.legend(frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0), fontsize=10)
-    fig.tight_layout()
+    _finish(fig)
     return fig
 
 
@@ -135,9 +141,9 @@ def nice_checklist(met: list, criteria: dict):
         ax.text(1.02, i, "met" if v else "not met", va="center", fontsize=10, fontweight="bold" if v else "normal")
     ax.set_xlim(0, 1.25); ax.set_xticks([])
     ax.invert_yaxis()
-    ax.set_title(f"{sum(vals)} of {len(vals)} NICE criteria met (referral at 4, or 3 with HLA-B27 positive)",
-                 fontsize=11, loc="left")
-    fig.tight_layout()
+    ax.set_title(f"{sum(vals)} of {len(vals)} NICE criteria met\n(refer at 4, or at 3 with HLA-B27 positive)",
+                 fontsize=11, loc="right")
+    _finish(fig)
     return fig
 
 
@@ -152,5 +158,5 @@ def screen_bar(p: float, base_rate: float):
     ax.set_xlim(0, max(vals) * 1.35 + 0.5)
     ax.invert_yaxis()
     ax.set_xlabel("Chance of doctor-diagnosed ankylosing spondylitis (%)")
-    fig.tight_layout()
+    _finish(fig)
     return fig
