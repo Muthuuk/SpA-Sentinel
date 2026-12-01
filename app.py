@@ -281,6 +281,10 @@ the AI. **It never prescribes: any change to treatment needs a clinician's sign-
 
 
 # ---------------------------------------------------------------- UI
+# Shared clinician feedback form for all five AI agent apps; this link pre-selects "SpA-Sentinel" in question 1.
+FEEDBACK_FORM_URL = ("https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=avQQIp-I0UecSYeCHmv1UQ3bz4pAts1IrL2vItohW7FUM1FKN0JERjNON0lPSEpMWU5CSFVDSzY1VS4u"
+                     "&r2f3eb0c5080a474b989b28d08591d169=%22SpA-Sentinel%22")
+
 with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
     with gr.Column(visible=True) as consent_box:
         gr.Markdown(CONSENT_TEXT)
@@ -292,6 +296,7 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
         gr.Markdown("# SpA-Sentinel\n**AI agent for ankylosing spondylitis: flare forecasting, flare-or-infection "
                     "checks for a raised CRP, organ-spread risk and drug-choice support.**")
         gr.Markdown(f"⚠️ {DISCLAIMER}", elem_id="banner")
+        gr.Button("💬 Give feedback (short anonymous form)", link=FEEDBACK_FORM_URL, variant="secondary", size="sm")
 
         with gr.Row(elem_classes=["navbar"]):
             nav = {k: gr.Button(lbl, size="sm", min_width=90, elem_classes=["jump"]) for k, lbl in
@@ -561,6 +566,12 @@ The early detection screening model uses public, anonymised NHANES 2009-2010 sur
         q_early.click(lambda: gr.Tabs(selected="early"), None, tabs).then(early, early_inputs,
                                                                             [e_head, e_plot1, e_model, e_plot2])
 
+
+        with gr.Tab("Feedback"):
+            gr.Markdown("Your view matters most on **usefulness** and **what a real tool would need**. The feedback "
+                        "form takes about 5-10 minutes, is anonymous and opens in a new tab with SpA-Sentinel already "
+                        "selected. Please do not enter any patient information.")
+            gr.Button("💬 Give feedback (Microsoft Form)", link=FEEDBACK_FORM_URL, variant="primary")
 
     def _enter(ok):
         if not ok:
