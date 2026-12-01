@@ -210,6 +210,10 @@ def roi(patients, trusts, abx_avoided, admit_avoided, ae_avoided, minutes, years
 
 
 # ---------------------------------------------------------------- UI
+# Shared clinician feedback form for all five AI agent apps; this link pre-selects "SpA-Sentinel" in question 1.
+FEEDBACK_FORM_URL = ("https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=avQQIp-I0UecSYeCHmv1UQ3bz4pAts1IrL2vItohW7FUM1FKN0JERjNON0lPSEpMWU5CSFVDSzY1VS4u"
+                     "&r2f3eb0c5080a474b989b28d08591d169=%22SpA-Sentinel%22")
+
 with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
     with gr.Column(visible=True) as consent_box:
         gr.Markdown(CONSENT_TEXT)
@@ -221,6 +225,7 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
         gr.Markdown("# SpA-Sentinel\n**AI agent for ankylosing spondylitis: flare forecasting, flare-or-infection "
                     "checks for a raised CRP, organ-spread risk and drug-choice support.**")
         gr.Markdown(f"⚠️ {DISCLAIMER}", elem_id="banner")
+        gr.Button("💬 Give feedback (short anonymous form)", link=FEEDBACK_FORM_URL, variant="secondary", size="sm")
 
         with gr.Tab("Early detection"):
             gr.Markdown("For a person with back pain who has **not** been diagnosed: should they be referred to "
@@ -423,6 +428,12 @@ summary. It never prescribes: any change to treatment needs sign-off by the rheu
 
 {DISCLAIMER}
 """)
+
+        with gr.Tab("Feedback"):
+            gr.Markdown("Your view matters most on **usefulness** and **what a real tool would need**. The feedback "
+                        "form takes about 5-10 minutes, is anonymous and opens in a new tab with SpA-Sentinel already "
+                        "selected. Please do not enter any patient information.")
+            gr.Button("💬 Give feedback (Microsoft Form)", link=FEEDBACK_FORM_URL, variant="primary")
 
     def _enter(ok):
         if not ok:
