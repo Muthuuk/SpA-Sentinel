@@ -136,7 +136,7 @@ All screenshots are real output from the code in this repository, made with `too
 
 ## Run it
 
-**As a web app (live demo):** [https://spa-sentinel.onrender.com](https://spa-sentinel.onrender.com). Visitors first accept a research-use notice. The app has tabs for the raised-CRP check, flare outlook, drug choice, the alert card, the ROI calculator and model performance. On free hosting it may take about a minute to wake up the first time it is opened.
+**As a web app (live demo):** [https://spa-sentinel.onrender.com](https://spa-sentinel.onrender.com). Visitors first accept a research-use notice. The app has tabs for the raised-CRP check, flare outlook, drug choice, the alert card, the ROI calculator and model performance. Results are shown as charts as well as text: today's CRP against the patient's own usual range, the infection probability against the safety cut-off, organ-spread risk, flare risk, the reasons behind the drug-response estimate, and the ROI year by year. On free hosting it may take about a minute to wake up the first time it is opened.
 
 To run the web app yourself:
 

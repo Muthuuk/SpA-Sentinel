@@ -6,7 +6,7 @@ import app  # noqa: E402
 
 
 def test_patient_a_matches_paper():
-    verdict, gauge, rules, risk, summary = app.assess(*app.load_patient_a())
+    verdict, gauge, f1, f2, f3, rules, risk, summary = app.assess(*app.load_patient_a())
     assert verdict.startswith("UNCERTAIN")
     assert {"BIOLOGIC", "KIDNEY"} <= set(rules["Rule"])
     assert "Research demonstrator only".upper() in summary.upper()
@@ -18,7 +18,7 @@ def test_sepsis_case_overrides_model():
 
 
 def test_roi_tab_matches_paper():
-    head, items, yearly = app.roi(1200, 1, 30, 20, 20, 12, 5)
+    head, fig, items, yearly = app.roi(1200, 1, 30, 20, 20, 12, 5)
     assert "£109,780" in items.iloc[-1, 1]
     assert "year 5" in head
 
@@ -26,3 +26,9 @@ def test_roi_tab_matches_paper():
 def test_card_is_created(tmp_path):
     path, _ = app.card(6, 32, "TNFi", "demo line")
     assert path.endswith(".png")
+
+
+def test_charts_are_returned():
+    out = app.assess(*app.load_patient_a())
+    assert all(hasattr(f, "savefig") for f in out[2:5])
+    assert hasattr(app.flare(9, 5, 3, 4.5, 0.8, 6.5, 6000, 10, True, False)[1], "savefig")

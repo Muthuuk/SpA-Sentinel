@@ -27,6 +27,7 @@ from spa_sentinel.cli import load_models, metrics_table, PATIENT_A, EPISODE_A, O
 from spa_sentinel.models import m3_risk_12m, m4_explain
 from spa_sentinel.roi import Assumptions, run as run_roi
 from spa_sentinel.rules import check_drug_options
+import webcharts as charts
 
 # Train (or load cached) models once when the server starts. Training takes a few seconds.
 TRAINED = load_models()
@@ -95,7 +96,9 @@ def assess(pid, crp, remission, flare, temp, hr, wbc, rr, sbp, site, nitrites, l
     gauge = (f"Infection probability (model M2): **{rep['p_infection']:.2f}**  \n"
              f"Safety cut-off (catches about 98 in 100 infections): {rep['threshold']:.2f}  \n"
              f"This CRP is **{'within' if rep['in_personal_flare_range'] else 'outside'}** this patient's usual flare range.")
-    return rep["verdict"], gauge, _rule_table(rep["rules"]), risk, summary
+    figs = (charts.crp_range(remission, flare, crp), charts.infection_bar(rep["p_infection"], rep["threshold"]),
+            charts.organ_risk(rep["organ_risk_12m"]["ibd"], rep["organ_risk_12m"]["kidney"]))
+    return (rep["verdict"], gauge, *figs, _rule_table(rep["rules"]), risk, summary)
 
 
 def load_patient_a():
@@ -128,7 +131,8 @@ def flare(crp, baseline, crp_change, basdai, basdai_change, sleep, steps, weeks_
         msg = "Moderate chance of a flare: keep monitoring and remind the patient how to get help."
     else:
         msg = "Low chance of a flare in the next 14 days."
-    return f"### Chance of a flare in the next 14 days: {p:.0%}\n\n{msg}\n\n*Model M1 (XGBoost), synthetic data.*"
+    return (f"### Chance of a flare in the next 14 days: {p:.0%}\n\n{msg}\n\n*Model M1 (XGBoost), synthetic data.*",
+            charts.flare_gauge(p))
 
 
 # ---------------------------------------------------------------- tab 3: drug choice
@@ -146,7 +150,7 @@ def drugs(age, sex_male, bmi, crp, basdai, spinal_pain, basfi, duration, pglobal
               "any change needs sign-off by the rheumatology team.*")
     tbl = _rule_table(rules) if rules.results else pd.DataFrame([["-", "-", "No drug-choice rules fired."]],
                                                                 columns=["Level", "Rule", "What it means"])
-    return text, tbl
+    return text, charts.shap_bars(contrib), tbl
 
 
 # ---------------------------------------------------------------- tab 4: alert card
@@ -171,7 +175,7 @@ def roi(patients, trusts, abx_avoided, admit_avoided, ae_avoided, minutes, years
                            "Cumulative net": [f"£{n:,.0f}" for n in r["cumulative_net"]]})
     be = f"year {r['breakeven_year']}" if r["breakeven_year"] else f"not within {int(years)} years"
     head = f"### {int(years)}-year return on investment: {r['roi']:.0%}  ·  Break-even: {be}"
-    return head, items, yearly
+    return head, charts.roi_chart(r["benefits"], r["costs"], r["cumulative_net"]), items, yearly
 
 
 # ---------------------------------------------------------------- UI
@@ -231,12 +235,16 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
             run_btn = gr.Button("Assess this CRP", variant="primary")
             verdict = gr.Textbox(label="Overall verdict", elem_id="verdict", lines=2)
             gauge = gr.Markdown()
+            plot_crp = gr.Plot(label="Today's CRP against this patient's own usual range")
+            with gr.Row():
+                plot_inf = gr.Plot(label="Flare or infection?")
+                plot_org = gr.Plot(label="Organ-spread risk")
             rules_out = gr.Dataframe(label="Safety rules (these always win over the models)", wrap=True)
             risk_out = gr.Dataframe(label="Organ-spread risk", wrap=True)
             summary_out = gr.Textbox(label="Plain-English summary for the clinician", lines=16, elem_classes="summary")
             crp_inputs = [pid, crp, remission, flare_typ, temp, hr, wbc, rr, sbp, site, nitrites, leukocytes, blood,
                           upcr, basdai_rise, back_pain, biologic, ibd, egfr, calpro, gut_sym, abx2y, il17, hlab27, nsaid_y]
-            run_btn.click(assess, crp_inputs, [verdict, gauge, rules_out, risk_out, summary_out])
+            run_btn.click(assess, crp_inputs, [verdict, gauge, plot_crp, plot_inf, plot_org, rules_out, risk_out, summary_out])
             b_a.click(load_patient_a, None, crp_inputs)
             b_s.click(load_sepsis_case, None, crp_inputs)
 
@@ -257,7 +265,8 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
                     f_weeks = gr.Number(label="Weeks since last flare", value=10)
             f_btn = gr.Button("Estimate flare risk", variant="primary")
             f_out = gr.Markdown()
-            f_btn.click(flare, [f_crp, f_base, f_crp_ch, f_basdai, f_bch, f_sleep, f_steps, f_weeks, f_bio, f_low], f_out)
+            f_plot = gr.Plot(label="Flare risk")
+            f_btn.click(flare, [f_crp, f_base, f_crp_ch, f_basdai, f_bch, f_sleep, f_steps, f_weeks, f_bio, f_low], [f_out, f_plot])
 
         with gr.Tab("Drug choice"):
             gr.Markdown("When a biologic is being chosen: safety checks on the options, and the chance of a good "
@@ -283,9 +292,10 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
                     d_cv = gr.Checkbox(label="High cardiovascular risk")
             d_btn = gr.Button("Check drug options", variant="primary")
             d_out = gr.Markdown()
+            d_plot = gr.Plot(label="What drives the response estimate")
             d_rules = gr.Dataframe(label="Drug-choice safety checks", wrap=True)
             d_btn.click(drugs, [d_age, d_sex, d_bmi, d_crp, d_basdai, d_pain, d_basfi, d_dur, d_glob, d_bio, d_ibd,
-                                d_uv, d_egfr, d_tb, d_cv], [d_out, d_rules])
+                                d_uv, d_egfr, d_tb, d_cv], [d_out, d_plot, d_rules])
 
         with gr.Tab("Alert card"):
             gr.Markdown("A credit-card-sized **inflammation alert card** for the patient to carry. It tells A&E and GP "
@@ -313,9 +323,10 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
                 r_min = gr.Number(label="Clinician minutes saved per patient per year", value=12)
             r_btn = gr.Button("Calculate", variant="primary")
             r_head = gr.Markdown()
+            r_plot = gr.Plot(label="Benefit, cost and running total")
             r_items = gr.Dataframe(label="Benefits")
             r_year = gr.Dataframe(label="Year by year")
-            r_btn.click(roi, [r_pat, r_tr, r_abx, r_adm, r_ae, r_min, r_yrs], [r_head, r_items, r_year])
+            r_btn.click(roi, [r_pat, r_tr, r_abx, r_adm, r_ae, r_min, r_yrs], [r_head, r_plot, r_items, r_year])
 
         with gr.Tab("Model performance"):
             gr.Markdown("Scores of the four models on held-out synthetic patients. AUROC and C-index run from 0.5 "
