@@ -1,0 +1,354 @@
+"""SpA-Sentinel web app (Gradio), for hosting on Render.com or running locally.
+
+    python app.py            # then open http://localhost:7860
+
+The app wraps the same agent, models, safety rules, alert card and ROI model used by the
+command-line tool (spa_sentinel/cli.py), so every number shown here is produced by the
+package code. Visitors must accept a research-use notice before the tool is shown.
+
+RESEARCH DEMONSTRATOR ONLY - synthetic data - not a medical device - not for clinical use.
+"""
+from __future__ import annotations
+
+import os
+import tempfile
+import warnings
+
+import gradio as gr
+import numpy as np
+import pandas as pd
+
+warnings.filterwarnings("ignore")
+
+from spa_sentinel import DISCLAIMER, __version__
+from spa_sentinel.agent import SpASentinel, PLAIN
+from spa_sentinel.card import make_card
+from spa_sentinel.cli import load_models, metrics_table, PATIENT_A, EPISODE_A, ORGAN_A, TNFI_A
+from spa_sentinel.models import m3_risk_12m, m4_explain
+from spa_sentinel.roi import Assumptions, run as run_roi
+from spa_sentinel.rules import check_drug_options
+
+# Train (or load cached) models once when the server starts. Training takes a few seconds.
+TRAINED = load_models()
+AGENT = SpASentinel(TRAINED)
+
+SITES = ["back", "joint", "urinary", "respiratory", "skin", "gut"]
+BIOLOGICS = ["none", "TNFi", "IL-17i", "JAKi"]
+
+CSS = """
+.gradio-container {font-size: 17px !important; max-width: 1180px !important; margin: auto;}
+#banner {background:#fff4e5; border:1px solid #f0b46b; border-radius:10px; padding:10px 14px;}
+#verdict textarea {font-size: 19px !important; font-weight: 600;}
+.summary textarea {font-family: ui-monospace, Menlo, Consolas, monospace !important; font-size: 15px !important;}
+"""
+
+CONSENT_TEXT = f"""
+## SpA-Sentinel: research tool notice
+
+SpA-Sentinel is a **research and teaching demonstrator** of an AI agent for ankylosing
+spondylitis (axial spondyloarthritis). It accompanies the ABH 2027 paper by Pandit and
+Ramachandran.
+
+- All data and models are built on **synthetic (made-up) data**.
+- It is **not a medical device** and has not been clinically validated.
+- It must **not** be used to make decisions about real patients, and you must **not**
+  enter real patient-identifiable information.
+- Any treatment decision always needs a qualified clinician.
+
+By continuing, you confirm that you understand this is a research tool and will use it only
+for research, teaching or evaluation.
+
+<small>Version {__version__}</small>
+"""
+
+
+# ---------------------------------------------------------------- helpers
+def _rule_table(report) -> pd.DataFrame:
+    order = {"STOP": 0, "WARN": 1, "INFO": 2}
+    rows = sorted(report.results, key=lambda r: order[r.level])
+    return pd.DataFrame([[r.level, r.code, r.message] for r in rows], columns=["Level", "Rule", "What it means"])
+
+
+def _plain_driver(f, s, v) -> str:
+    if f == "crp_log":
+        v = float(np.exp(v))
+    return f"{PLAIN.get(f, f)} = {v:.1f} " + ("raises" if s > 0 else "lowers") + " the chance of response"
+
+
+# ---------------------------------------------------------------- tab 1: raised CRP
+def assess(pid, crp, remission, flare, temp, hr, wbc, rr, sbp, site, nitrites, leukocytes, blood, upcr,
+           basdai_rise, back_pain, biologic, ibd, egfr, calpro, gut_sym, abx2y, il17, hlab27, nsaid_y):
+    if remission <= 0 or flare <= 0:
+        raise gr.Error("Usual CRP values must be above zero.")
+    patient = dict(patient_id=pid or "patient", biologic=biologic, crp_remission=remission,
+                   crp_flare_typical=flare, ibd=int(ibd), egfr=egfr, tb_screened=True)
+    episode = dict(crp=crp, temp_c=temp, heart_rate=hr, wbc=wbc, resp_rate=rr, systolic_bp=sbp, site=site,
+                   urine_nitrites=int(nitrites), urine_leukocytes=int(leukocytes), urine_blood=int(blood),
+                   urine_pcr=upcr, basdai_rise=basdai_rise, inflammatory_back_pain=int(back_pain))
+    organ = dict(faecal_calprotectin=max(calpro, 1), gut_symptoms=int(gut_sym), antibiotic_courses_2y=abx2y,
+                 on_il17i=int(il17), hla_b27=int(hlab27), urine_pcr=max(upcr, 1), nsaid_years=nsaid_y, egfr=egfr)
+    rep = AGENT.assess_raised_crp(patient, episode, organ)
+    summary = AGENT.summary(rep)
+    risk = pd.DataFrame([["New inflammatory bowel disease (IBD)", f"{rep['organ_risk_12m']['ibd']:.1%}"],
+                         ["Kidney involvement", f"{rep['organ_risk_12m']['kidney']:.1%}"]],
+                        columns=["12-month risk (model M3)", "Estimate"])
+    gauge = (f"Infection probability (model M2): **{rep['p_infection']:.2f}**  \n"
+             f"Safety cut-off (catches about 98 in 100 infections): {rep['threshold']:.2f}  \n"
+             f"This CRP is **{'within' if rep['in_personal_flare_range'] else 'outside'}** this patient's usual flare range.")
+    return rep["verdict"], gauge, _rule_table(rep["rules"]), risk, summary
+
+
+def load_patient_a():
+    e, o, p = EPISODE_A, ORGAN_A, PATIENT_A
+    return ["Patient A", e["crp"], p["crp_remission"], p["crp_flare_typical"], e["temp_c"], e["heart_rate"], e["wbc"],
+            e["resp_rate"], e["systolic_bp"], e["site"], bool(e["urine_nitrites"]), bool(e["urine_leukocytes"]),
+            bool(e["urine_blood"]), o["urine_pcr"], e["basdai_rise"], bool(e["inflammatory_back_pain"]), p["biologic"],
+            bool(p["ibd"]), p["egfr"], o["faecal_calprotectin"], bool(o["gut_symptoms"]), o["antibiotic_courses_2y"],
+            bool(o["on_il17i"]), bool(o["hla_b27"]), o["nsaid_years"]]
+
+
+def load_sepsis_case():
+    v = load_patient_a()
+    v[0] = "Patient A (sepsis signs)"
+    v[4], v[5], v[6] = 38.9, 118, 15.8
+    return v
+
+
+# ---------------------------------------------------------------- tab 2: flare outlook
+def flare(crp, baseline, crp_change, basdai, basdai_change, sleep, steps, weeks_since, on_bio, low_crp):
+    if baseline <= 0:
+        raise gr.Error("Usual CRP when well must be above zero.")
+    row = dict(crp=crp, crp_ratio_baseline=crp / baseline, crp_slope=crp_change, basdai=basdai,
+               basdai_slope=basdai_change, sleep_h=sleep, steps=steps, weeks_since_flare=min(weeks_since, 52),
+               on_biologic=int(on_bio), low_crp_phenotype=int(low_crp))
+    p = AGENT.flare_outlook(row)
+    if p >= 0.5:
+        msg = "High chance of a flare in the next 14 days: consider an early review or advice call."
+    elif p >= 0.25:
+        msg = "Moderate chance of a flare: keep monitoring and remind the patient how to get help."
+    else:
+        msg = "Low chance of a flare in the next 14 days."
+    return f"### Chance of a flare in the next 14 days: {p:.0%}\n\n{msg}\n\n*Model M1 (XGBoost), synthetic data.*"
+
+
+# ---------------------------------------------------------------- tab 3: drug choice
+def drugs(age, sex_male, bmi, crp, basdai, spinal_pain, basfi, duration, pglobal, biologic, ibd, uveitis,
+          egfr, tb, cv_high):
+    patient = dict(age=age, biologic=biologic, ibd=int(ibd), uveitis_history=int(uveitis), egfr=egfr,
+                   tb_screened=bool(tb), cv_risk_high=bool(cv_high))
+    rules = check_drug_options(patient)
+    row = dict(age=age, sex_male=int(sex_male == "Male"), bmi=bmi, crp=max(crp, 0.1), basdai=basdai,
+               basdai_q2_spinal_pain=spinal_pain, basfi=basfi, disease_duration_y=duration, patient_global=pglobal)
+    p, contrib = m4_explain(TRAINED["m4"], row)
+    text = (f"### Chance of a good response to a TNF inhibitor at 12 weeks: {p:.0%}\n\n"
+            "**Main reasons (SHAP explanation):**\n\n" + "\n".join(f"- {_plain_driver(*c)}" for c in contrib)
+            + "\n\n*Model M4 (XGBoost with SHAP), synthetic data. The agent never prescribes: "
+              "any change needs sign-off by the rheumatology team.*")
+    tbl = _rule_table(rules) if rules.results else pd.DataFrame([["-", "-", "No drug-choice rules fired."]],
+                                                                columns=["Level", "Rule", "What it means"])
+    return text, tbl
+
+
+# ---------------------------------------------------------------- tab 4: alert card
+def card(remission, flare_typ, biologic, contact):
+    path = os.path.join(tempfile.mkdtemp(), "inflammation_alert_card.png")
+    make_card(dict(crp_remission=remission, crp_flare_typical=flare_typ, biologic=biologic),
+              contact or "advice line (demo)", path)
+    return path, path
+
+
+# ---------------------------------------------------------------- tab 5: ROI
+def roi(patients, trusts, abx_avoided, admit_avoided, ae_avoided, minutes, years):
+    r = run_roi(Assumptions(patients=int(patients), trusts_sharing=int(trusts), abx_avoided=abx_avoided / 100,
+                            admit_avoided=admit_avoided / 100, ae_avoided=ae_avoided / 100,
+                            minutes_saved_per_pt=minutes, years=int(years)))
+    items = pd.DataFrame([[k, f"£{v:,.0f}"] for k, v in r["items"].items()] +
+                         [["Annual benefit (full year)", f"£{r['annual_benefit']:,.0f}"]],
+                         columns=["Benefit", "Per year"])
+    yearly = pd.DataFrame({"Year": [f"Year {i+1}" for i in range(int(years))],
+                           "Benefit": [f"£{b:,.0f}" for b in r["benefits"]],
+                           "Cost": [f"£{c:,.0f}" for c in r["costs"]],
+                           "Cumulative net": [f"£{n:,.0f}" for n in r["cumulative_net"]]})
+    be = f"year {r['breakeven_year']}" if r["breakeven_year"] else f"not within {int(years)} years"
+    head = f"### {int(years)}-year return on investment: {r['roi']:.0%}  ·  Break-even: {be}"
+    return head, items, yearly
+
+
+# ---------------------------------------------------------------- UI
+with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
+    with gr.Column(visible=True) as consent_box:
+        gr.Markdown(CONSENT_TEXT)
+        agree = gr.Checkbox(label="I understand this is a research tool and will not use it for real patient care.")
+        enter = gr.Button("Continue to SpA-Sentinel", variant="primary")
+        consent_msg = gr.Markdown()
+
+    with gr.Column(visible=False) as app_box:
+        gr.Markdown("# SpA-Sentinel\n**AI agent for ankylosing spondylitis: flare forecasting, flare-or-infection "
+                    "checks for a raised CRP, organ-spread risk and drug-choice support.**")
+        gr.Markdown(f"⚠️ {DISCLAIMER}", elem_id="banner")
+
+        with gr.Tab("Raised CRP check"):
+            gr.Markdown("Use this when a patient with AS has a raised CRP (blood test for inflammation), for example "
+                        "in A&E or at the GP. The agent judges the result against the patient's **own** usual CRP, "
+                        "runs the safety rules, and says whether a flare or an infection is more likely.")
+            with gr.Row():
+                b_a = gr.Button("Load Patient A (from the paper)")
+                b_s = gr.Button("Load Patient A with sepsis signs")
+            with gr.Row():
+                with gr.Column():
+                    gr.Markdown("**Patient**")
+                    pid = gr.Textbox(label="Patient label (no real names)", value="Patient A")
+                    remission = gr.Number(label="Usual CRP when well (mg/L)", value=6)
+                    flare_typ = gr.Number(label="Usual CRP in a flare (mg/L)", value=32)
+                    biologic = gr.Dropdown(BIOLOGICS, value="TNFi", label="Biologic or targeted drug")
+                    ibd = gr.Checkbox(label="Has inflammatory bowel disease (IBD)")
+                    egfr = gr.Number(label="eGFR (kidney function)", value=88)
+                with gr.Column():
+                    gr.Markdown("**Today's results**")
+                    crp = gr.Number(label="CRP today (mg/L)", value=36)
+                    temp = gr.Number(label="Temperature (°C)", value=37.1)
+                    hr = gr.Number(label="Heart rate (beats/min)", value=82)
+                    wbc = gr.Number(label="White cell count (×10⁹/L)", value=8.6)
+                    rr = gr.Number(label="Breathing rate (per min)", value=16)
+                    sbp = gr.Number(label="Systolic blood pressure (mmHg)", value=124)
+                with gr.Column():
+                    gr.Markdown("**Symptoms and urine**")
+                    site = gr.Dropdown(SITES, value="urinary", label="Main symptom site")
+                    back_pain = gr.Checkbox(label="Inflammatory back pain", value=True)
+                    basdai_rise = gr.Number(label="Rise in disease activity score (BASDAI points)", value=1.6)
+                    nitrites = gr.Checkbox(label="Urine nitrites positive")
+                    leukocytes = gr.Checkbox(label="Urine white cells positive")
+                    blood = gr.Checkbox(label="Blood in urine", value=True)
+                    upcr = gr.Number(label="Urine protein:creatinine ratio (mg/mmol)", value=34)
+            with gr.Accordion("Organ-spread risk factors (for the 12-month risk estimate)", open=False):
+                with gr.Row():
+                    calpro = gr.Number(label="Faecal calprotectin (µg/g)", value=70)
+                    gut_sym = gr.Checkbox(label="Gut symptoms")
+                    abx2y = gr.Number(label="Antibiotic courses in last 2 years", value=3)
+                    il17 = gr.Checkbox(label="On an IL-17 inhibitor")
+                    hlab27 = gr.Checkbox(label="HLA-B27 positive", value=True)
+                    nsaid_y = gr.Number(label="Years on anti-inflammatory painkillers (NSAIDs)", value=8)
+            run_btn = gr.Button("Assess this CRP", variant="primary")
+            verdict = gr.Textbox(label="Overall verdict", elem_id="verdict", lines=2)
+            gauge = gr.Markdown()
+            rules_out = gr.Dataframe(label="Safety rules (these always win over the models)", wrap=True)
+            risk_out = gr.Dataframe(label="Organ-spread risk", wrap=True)
+            summary_out = gr.Textbox(label="Plain-English summary for the clinician", lines=16, elem_classes="summary")
+            crp_inputs = [pid, crp, remission, flare_typ, temp, hr, wbc, rr, sbp, site, nitrites, leukocytes, blood,
+                          upcr, basdai_rise, back_pain, biologic, ibd, egfr, calpro, gut_sym, abx2y, il17, hlab27, nsaid_y]
+            run_btn.click(assess, crp_inputs, [verdict, gauge, rules_out, risk_out, summary_out])
+            b_a.click(load_patient_a, None, crp_inputs)
+            b_s.click(load_sepsis_case, None, crp_inputs)
+
+        with gr.Tab("Flare outlook"):
+            gr.Markdown("Weekly check-in: how likely is a flare (a spell of worse pain and stiffness) in the next 14 days?")
+            with gr.Row():
+                with gr.Column():
+                    f_crp = gr.Number(label="CRP this week (mg/L)", value=9)
+                    f_base = gr.Number(label="Usual CRP when well (mg/L)", value=5)
+                    f_crp_ch = gr.Number(label="CRP change over the last 2 weeks (mg/L)", value=3)
+                    f_bio = gr.Checkbox(label="On a biologic drug", value=True)
+                    f_low = gr.Checkbox(label="Usually has a low CRP even in flares")
+                with gr.Column():
+                    f_basdai = gr.Slider(0, 10, value=4.5, step=0.1, label="Disease activity score (BASDAI, 0-10)")
+                    f_bch = gr.Number(label="BASDAI change over the last 2 weeks", value=0.8)
+                    f_sleep = gr.Slider(3, 10, value=6.5, step=0.1, label="Average sleep (hours)")
+                    f_steps = gr.Number(label="Average daily steps", value=6000)
+                    f_weeks = gr.Number(label="Weeks since last flare", value=10)
+            f_btn = gr.Button("Estimate flare risk", variant="primary")
+            f_out = gr.Markdown()
+            f_btn.click(flare, [f_crp, f_base, f_crp_ch, f_basdai, f_bch, f_sleep, f_steps, f_weeks, f_bio, f_low], f_out)
+
+        with gr.Tab("Drug choice"):
+            gr.Markdown("When a biologic is being chosen: safety checks on the options, and the chance of a good "
+                        "response to a TNF inhibitor, with the reasons behind the estimate.")
+            with gr.Row():
+                with gr.Column():
+                    d_age = gr.Number(label="Age", value=TNFI_A["age"])
+                    d_sex = gr.Radio(["Male", "Female"], value="Male", label="Sex")
+                    d_bmi = gr.Number(label="Body mass index", value=TNFI_A["bmi"])
+                    d_crp = gr.Number(label="CRP (mg/L)", value=TNFI_A["crp"])
+                    d_dur = gr.Number(label="Years since diagnosis", value=TNFI_A["disease_duration_y"])
+                with gr.Column():
+                    d_basdai = gr.Slider(0, 10, value=TNFI_A["basdai"], step=0.1, label="BASDAI (0-10)")
+                    d_pain = gr.Slider(0, 10, value=TNFI_A["basdai_q2_spinal_pain"], step=0.1, label="Spinal pain (0-10)")
+                    d_basfi = gr.Slider(0, 10, value=TNFI_A["basfi"], step=0.1, label="Function score BASFI (0-10)")
+                    d_glob = gr.Slider(0, 10, value=TNFI_A["patient_global"], step=0.1, label="Patient global score (0-10)")
+                with gr.Column():
+                    d_bio = gr.Dropdown(BIOLOGICS, value="none", label="Current biologic")
+                    d_ibd = gr.Checkbox(label="Has IBD")
+                    d_uv = gr.Checkbox(label="Recurrent uveitis (eye inflammation)")
+                    d_egfr = gr.Number(label="eGFR", value=88)
+                    d_tb = gr.Checkbox(label="TB and hepatitis B screening done", value=True)
+                    d_cv = gr.Checkbox(label="High cardiovascular risk")
+            d_btn = gr.Button("Check drug options", variant="primary")
+            d_out = gr.Markdown()
+            d_rules = gr.Dataframe(label="Drug-choice safety checks", wrap=True)
+            d_btn.click(drugs, [d_age, d_sex, d_bmi, d_crp, d_basdai, d_pain, d_basfi, d_dur, d_glob, d_bio, d_ibd,
+                                d_uv, d_egfr, d_tb, d_cv], [d_out, d_rules])
+
+        with gr.Tab("Alert card"):
+            gr.Markdown("A credit-card-sized **inflammation alert card** for the patient to carry. It tells A&E and GP "
+                        "staff the patient's usual CRP, so a raised result is not automatically treated as infection.")
+            with gr.Row():
+                c_rem = gr.Number(label="Usual CRP when well (mg/L)", value=6)
+                c_fl = gr.Number(label="Usual CRP in a flare (mg/L)", value=32)
+                c_bio = gr.Dropdown(BIOLOGICS, value="TNFi", label="Biologic")
+                c_con = gr.Textbox(label="Rheumatology contact", value="advice line (demo)")
+            c_btn = gr.Button("Make card", variant="primary")
+            c_img = gr.Image(label="Alert card", type="filepath")
+            c_file = gr.File(label="Download card (PNG, print size)")
+            c_btn.click(card, [c_rem, c_fl, c_bio, c_con], [c_img, c_file])
+
+        with gr.Tab("ROI calculator"):
+            gr.Markdown("Illustrative return on investment for an NHS trust. Change the assumptions to local figures.")
+            with gr.Row():
+                r_pat = gr.Number(label="AS patients under care", value=1200)
+                r_tr = gr.Slider(1, 10, value=1, step=1, label="Trusts sharing the build cost")
+                r_yrs = gr.Slider(3, 10, value=5, step=1, label="Years")
+            with gr.Row():
+                r_abx = gr.Slider(0, 100, value=30, step=1, label="% of antibiotic courses avoided")
+                r_adm = gr.Slider(0, 100, value=20, step=1, label="% of admissions avoided")
+                r_ae = gr.Slider(0, 100, value=20, step=1, label="% of A&E visits avoided")
+                r_min = gr.Number(label="Clinician minutes saved per patient per year", value=12)
+            r_btn = gr.Button("Calculate", variant="primary")
+            r_head = gr.Markdown()
+            r_items = gr.Dataframe(label="Benefits")
+            r_year = gr.Dataframe(label="Year by year")
+            r_btn.click(roi, [r_pat, r_tr, r_abx, r_adm, r_ae, r_min, r_yrs], [r_head, r_items, r_year])
+
+        with gr.Tab("Model performance"):
+            gr.Markdown("Scores of the four models on held-out synthetic patients. AUROC and C-index run from 0.5 "
+                        "(no better than chance) to 1.0 (perfect).")
+            gr.Dataframe(value=metrics_table(TRAINED), wrap=True)
+
+        with gr.Tab("About"):
+            gr.Markdown(f"""
+### About SpA-Sentinel
+
+SpA-Sentinel is the companion tool to the ABH 2027 paper *AI Agents for Predicting Ankylosing Spondylitis
+Flares and Extra-Spinal Spread* (Pandit, H. and Ramachandran, M.).
+
+**How it works.** The agent keeps each patient's own usual CRP, uses four prediction models
+(M1 flare forecast, M2 flare-or-infection, M3 organ-spread risk, M4 drug response), applies hard
+safety rules written in plain code that always override the models, and writes a plain-English
+summary. It never prescribes: any change to treatment needs sign-off by the rheumatology team.
+
+**Data.** All data are synthetic. Results here say nothing about real patients.
+
+**Code.** [github.com/Muthuuk/SpA-Sentinel](https://github.com/Muthuuk/SpA-Sentinel) · MIT licence · version {__version__}
+
+{DISCLAIMER}
+""")
+
+    def _enter(ok):
+        if not ok:
+            return gr.update(), gr.update(), "Please tick the box to confirm before continuing."
+        return gr.update(visible=False), gr.update(visible=True), ""
+
+    enter.click(_enter, agree, [consent_box, app_box, consent_msg])
+
+
+if __name__ == "__main__":
+    demo.launch(server_name="0.0.0.0", server_port=int(os.environ.get("PORT", 7860)),
+                theme=gr.themes.Soft(primary_hue="teal"), css=CSS, show_error=True)

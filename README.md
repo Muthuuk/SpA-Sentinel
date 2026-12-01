@@ -136,6 +136,17 @@ All screenshots are real output from the code in this repository, made with `too
 
 ## Run it
 
+**As a web app (live demo):** [https://spa-sentinel.onrender.com](https://spa-sentinel.onrender.com). Visitors first accept a research-use notice. The app has tabs for the raised-CRP check, flare outlook, drug choice, the alert card, the ROI calculator and model performance. On free hosting it may take about a minute to wake up the first time it is opened.
+
+To run the web app yourself:
+
+```bash
+pip install -r requirements-app.txt
+python app.py                                   # then open http://localhost:7860
+```
+
+To host it on Render.com, choose *New > Blueprint* and select this repository; `render.yaml` holds the settings.
+
 **In Google Colab (no install):** click the badge at the top and choose *Runtime > Run all*. The first cell installs the libraries and clones this repository. The whole notebook runs in about a minute.
 
 **Locally:**
@@ -144,7 +155,7 @@ All screenshots are real output from the code in this repository, made with `too
 git clone https://github.com/Muthuuk/SpA-Sentinel.git
 cd SpA-Sentinel
 pip install -r requirements.txt
-pytest -q tests                                 # 7 safety-rule and ROI tests
+pytest -q tests                                 # safety-rule, ROI and web app tests
 python -m spa_sentinel.cli demo                 # worked example (trains models on first run, ~10 s)
 jupyter notebook notebooks/SpA_Sentinel_Demo.ipynb
 ```

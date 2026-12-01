@@ -1,0 +1,14 @@
+# Render.com blueprint for the SpA-Sentinel web app.
+# Render reads this file when you choose New > Blueprint and select this repository.
+services:
+  - type: web
+    name: spa-sentinel
+    runtime: python
+    plan: free
+    # Install dependencies, then train the four models once so the app starts quickly.
+    buildCommand: pip install -r requirements-app.txt && python -c "from spa_sentinel.cli import load_models; load_models()"
+    startCommand: python app.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+    autoDeploy: true
