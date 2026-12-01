@@ -5,8 +5,9 @@ services:
     name: spa-sentinel
     runtime: python
     plan: free
-    # Install dependencies, then train the four models once so the app starts quickly.
-    buildCommand: pip install -r requirements-app.txt && python -c "from spa_sentinel.cli import load_models; load_models()"
+    # Install dependencies, download the public NHANES 2009-2010 files for the early-detection
+    # model (the app still runs if the download fails), then train the four models once.
+    buildCommand: pip install -r requirements-app.txt && (python -m spa_sentinel.nhanes download || echo "NHANES download skipped") && python -c "from spa_sentinel.cli import load_models; load_models()"
     startCommand: python app.py
     envVars:
       - key: PYTHON_VERSION

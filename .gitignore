@@ -4,3 +4,4 @@ __pycache__/
 .ipynb_checkpoints/
 alert_card.png
 models/
+data/nhanes/

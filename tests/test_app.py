@@ -32,3 +32,10 @@ def test_charts_are_returned():
     out = app.assess(*app.load_patient_a())
     assert all(hasattr(f, "savefig") for f in out[2:5])
     assert hasattr(app.flare(9, 5, 3, 4.5, 0.8, 6.5, 6000, 10, True, False)[1], "savefig")
+
+
+def test_early_detection_tab_refers():
+    head, fig, model_md, fig2 = app.early(32, "Male", True, 26, True, True, False, True, True, True, False, False,
+                                          False, False, False, False, False, False, "unknown", 8)
+    assert head.startswith("### REFER")
+    assert hasattr(fig, "savefig")

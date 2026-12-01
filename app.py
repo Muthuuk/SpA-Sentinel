@@ -28,10 +28,13 @@ from spa_sentinel.models import m3_risk_12m, m4_explain
 from spa_sentinel.roi import Assumptions, run as run_roi
 from spa_sentinel.rules import check_drug_options
 import webcharts as charts
+from spa_sentinel import nhanes
 
 # Train (or load cached) models once when the server starts. Training takes a few seconds.
 TRAINED = load_models()
 AGENT = SpASentinel(TRAINED)
+# NHANES screening model: trained from data/nhanes/*.xpt if the build downloaded them.
+NHANES = nhanes.load_or_train()
 
 SITES = ["back", "joint", "urinary", "respiratory", "skin", "gut"]
 BIOLOGICS = ["none", "TNFi", "IL-17i", "JAKi"]
@@ -117,6 +120,34 @@ def load_sepsis_case():
     return v
 
 
+# ---------------------------------------------------------------- tab 0: early detection
+def early(age, sex, pain3m, onset_age, insidious, stiff30, rest, night, exercise, nsaid, buttock, alt_buttock,
+          heel, uveitis, ibd, psoriasis, family, arthritis, hla_b27, crp):
+    rule = nhanes.nice_ng65(dict(
+        back_pain_over_3m=pain3m, onset_before_45=onset_age < 45, onset_before_35=onset_age < 35,
+        night_waking=night, buttock_pain=buttock or alt_buttock, better_with_movement=exercise, nsaid_48h=nsaid,
+        family_history=family, arthritis=arthritis, enthesitis=heel, psoriasis=psoriasis, hla_b27=hla_b27))
+    head = ("### " + ("REFER to rheumatology" if rule["refer"] else "Do not refer yet") + "\n\n" + rule["reason"]
+            + "\n\n*NICE guideline NG65 (spondyloarthritis). This rule always wins over the model.*")
+    p = nhanes.screen(NHANES, dict(
+        age=age, male=int(sex == "Male"), back_pain_3m=int(pain3m), onset_before_45=int(onset_age < 45),
+        insidious_onset=int(insidious), morning_stiffness_30=int(stiff30), worse_with_rest=int(rest),
+        night_waking=int(night), better_with_exercise=int(exercise), nsaid_response=int(nsaid),
+        alternating_buttock=int(alt_buttock), heel_pain=int(heel), uveitis=int(uveitis), ibd=int(ibd),
+        crp_mg_l=max(crp, 0)))
+    if p is None:
+        model_md = ("**NHANES model:** not available on this server yet (the NHANES files were not downloaded). "
+                    "The NICE rule above still works.")
+        fig2 = None
+    else:
+        model_md = (f"**NHANES model:** chance of doctor-diagnosed AS **{p:.1%}**, against "
+                    f"{NHANES['prevalence']:.1%} in NHANES adults. Trained on real public data "
+                    f"({NHANES['n']:,} adults, {NHANES['cases']} with AS); cross-validated AUROC "
+                    f"{NHANES['auroc']:.2f}. HLA-B27 is not in the model (that NHANES file is restricted).")
+        fig2 = charts.screen_bar(p, NHANES["prevalence"])
+    return head, charts.nice_checklist(rule["met"], nhanes.NICE_CRITERIA), model_md, fig2
+
+
 # ---------------------------------------------------------------- tab 2: flare outlook
 def flare(crp, baseline, crp_change, basdai, basdai_change, sleep, steps, weeks_since, on_bio, low_crp):
     if baseline <= 0:
@@ -190,6 +221,43 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
         gr.Markdown("# SpA-Sentinel\n**AI agent for ankylosing spondylitis: flare forecasting, flare-or-infection "
                     "checks for a raised CRP, organ-spread risk and drug-choice support.**")
         gr.Markdown(f"⚠️ {DISCLAIMER}", elem_id="banner")
+
+        with gr.Tab("Early detection"):
+            gr.Markdown("For a person with back pain who has **not** been diagnosed: should they be referred to "
+                        "rheumatology? Uses the NICE NG65 referral criteria, plus a screening model trained on "
+                        "real public data from the US NHANES 2009-2010 survey.")
+            with gr.Row():
+                with gr.Column():
+                    e_age = gr.Number(label="Age", value=32)
+                    e_sex = gr.Radio(["Male", "Female"], value="Male", label="Sex")
+                    e_pain = gr.Checkbox(label="Back pain almost daily for more than 3 months", value=True)
+                    e_onset = gr.Number(label="Age when back pain started", value=26)
+                    e_ins = gr.Checkbox(label="Pain came on gradually", value=True)
+                    e_crp = gr.Number(label="CRP (mg/L), if known", value=8)
+                    e_b27 = gr.Radio(["unknown", "positive", "negative"], value="unknown", label="HLA-B27 test")
+                with gr.Column():
+                    e_stiff = gr.Checkbox(label="Morning stiffness over 30 minutes", value=True)
+                    e_rest = gr.Checkbox(label="Pain worse with rest")
+                    e_night = gr.Checkbox(label="Woken by pain in the second half of the night", value=True)
+                    e_ex = gr.Checkbox(label="Pain improves with movement or exercise", value=True)
+                    e_nsaid = gr.Checkbox(label="Pain improves within 48 h of anti-inflammatory painkillers")
+                    e_butt = gr.Checkbox(label="Buttock pain")
+                    e_alt = gr.Checkbox(label="Buttock pain that switches sides")
+                with gr.Column():
+                    e_heel = gr.Checkbox(label="Heel or Achilles pain (enthesitis)")
+                    e_uv = gr.Checkbox(label="Iritis or uveitis (eye inflammation)")
+                    e_ibd = gr.Checkbox(label="Crohn's disease or ulcerative colitis")
+                    e_pso = gr.Checkbox(label="Psoriasis")
+                    e_fam = gr.Checkbox(label="Parent or sibling with spondyloarthritis")
+                    e_arth = gr.Checkbox(label="Current or past arthritis")
+            e_btn = gr.Button("Check for early signs of axial SpA", variant="primary")
+            e_head = gr.Markdown()
+            e_plot1 = gr.Plot(label="NICE referral criteria")
+            e_model = gr.Markdown()
+            e_plot2 = gr.Plot(label="Screening model (NHANES)")
+            e_btn.click(early, [e_age, e_sex, e_pain, e_onset, e_ins, e_stiff, e_rest, e_night, e_ex, e_nsaid, e_butt,
+                                e_alt, e_heel, e_uv, e_ibd, e_pso, e_fam, e_arth, e_b27, e_crp],
+                        [e_head, e_plot1, e_model, e_plot2])
 
         with gr.Tab("Raised CRP check"):
             gr.Markdown("Use this when a patient with AS has a raised CRP (blood test for inflammation), for example "
@@ -332,6 +400,10 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
             gr.Markdown("Scores of the four models on held-out synthetic patients. AUROC and C-index run from 0.5 "
                         "(no better than chance) to 1.0 (perfect).")
             gr.Dataframe(value=metrics_table(TRAINED), wrap=True)
+            if NHANES and NHANES.get("model") is not None:
+                gr.Markdown(f"**Early detection model (real NHANES 2009-2010 data):** {NHANES['n']:,} adults, "
+                            f"{NHANES['cases']} with doctor-diagnosed AS; cross-validated AUROC {NHANES['auroc']:.2f}, "
+                            f"average precision {NHANES['avg_precision']:.3f} (base rate {NHANES['prevalence']:.1%}).")
 
         with gr.Tab("About"):
             gr.Markdown(f"""

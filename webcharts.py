@@ -122,3 +122,35 @@ def roi_chart(benefits, costs, cumulative):
     ax.legend(frameon=False, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 1.0), fontsize=10)
     fig.tight_layout()
     return fig
+
+
+def nice_checklist(met: list, criteria: dict):
+    """NICE NG65 criteria met (filled) or not (grey), with the referral threshold of 4."""
+    labels = list(criteria.values())
+    vals = [1 if k in met else 0 for k in criteria]
+    fig, ax = _fig(0.6 + 0.42 * len(labels))
+    ax.barh(labels, [1] * len(labels), color=GREY, alpha=0.3, height=0.6)
+    ax.barh(labels, vals, color=[TEAL if v else GREY for v in vals], height=0.6)
+    for i, v in enumerate(vals):
+        ax.text(1.02, i, "met" if v else "not met", va="center", fontsize=10, fontweight="bold" if v else "normal")
+    ax.set_xlim(0, 1.25); ax.set_xticks([])
+    ax.invert_yaxis()
+    ax.set_title(f"{sum(vals)} of {len(vals)} NICE criteria met (referral at 4, or 3 with HLA-B27 positive)",
+                 fontsize=11, loc="left")
+    fig.tight_layout()
+    return fig
+
+
+def screen_bar(p: float, base_rate: float):
+    """Model probability of AS compared with the rate in the NHANES population."""
+    fig, ax = _fig(2.0)
+    names = ["This person (model)", "NHANES adults 20-69"]
+    vals = [p * 100, base_rate * 100]
+    bars = ax.barh(names, vals, color=[ORANGE if p > 3 * base_rate else TEAL, GREY], height=0.55)
+    for b, v in zip(bars, vals):
+        ax.text(v + max(vals) * 0.02, b.get_y() + b.get_height() / 2, f"{v:.1f}%", va="center", fontweight="bold")
+    ax.set_xlim(0, max(vals) * 1.35 + 0.5)
+    ax.invert_yaxis()
+    ax.set_xlabel("Chance of doctor-diagnosed ankylosing spondylitis (%)")
+    fig.tight_layout()
+    return fig
