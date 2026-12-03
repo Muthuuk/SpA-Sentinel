@@ -160,3 +160,26 @@ def screen_bar(p: float, base_rate: float):
     ax.set_xlabel("Chance of doctor-diagnosed ankylosing spondylitis (%)")
     _finish(fig)
     return fig
+
+
+def diary_chart(df):
+    """Flare diary: pain and fatigue (lines, 0-10) with exercise minutes (grey bars) and flare days shaded."""
+    fig, ax = _fig(3.0)
+    x = list(range(1, len(df) + 1))
+    ax2 = ax.twinx()
+    ax2.bar(x, df["Exercise (min)"].fillna(0), color=GREY, alpha=0.55, width=0.6, label="Exercise (min, right axis)")
+    ax2.set_ylabel("Exercise (min)", color="#6b7780"); ax2.spines["top"].set_visible(False)
+    ax2.set_ylim(0, max(60, float(df["Exercise (min)"].max() or 0) * 1.3))
+    ax.set_zorder(ax2.get_zorder() + 1); ax.patch.set_visible(False)
+    for i, f in zip(x, df["Flare? (Yes/No)"]):
+        if f:
+            ax.axvspan(i - 0.5, i + 0.5, color=RED, alpha=0.12, lw=0)
+    ax.plot(x, df["Pain (0-10)"], color=RED, marker="o", lw=2.2, label="Pain")
+    ax.plot(x, df["Fatigue (0-10)"], color=ORANGE, marker="s", lw=2.2, label="Fatigue")
+    ax.set_ylim(0, 10.5); ax.set_xlim(0.5, len(df) + 0.5)
+    ax.set_xticks(x); ax.set_xticklabels([str(i) for i in x], fontsize=9)
+    ax.set_xlabel("Day (shaded = self-reported flare)"); ax.set_ylabel("Score (0-10)")
+    h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
+    ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=9, frameon=False, ncol=3)
+    _finish(fig)
+    return fig

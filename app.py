@@ -29,6 +29,7 @@ from spa_sentinel.roi import Assumptions, run as run_roi
 from spa_sentinel.rules import check_drug_options
 import webcharts as charts
 from spa_sentinel import nhanes
+from spa_sentinel import diary as diary_mod
 
 # Train (or load cached) models once when the server starts. Training takes a few seconds.
 TRAINED = load_models()
@@ -235,6 +236,25 @@ def roi(patients, trusts, abx_avoided, admit_avoided, ae_avoided, minutes, years
     return head, charts.roi_chart(r["benefits"], r["costs"], r["cumulative_net"]), items, yearly
 
 
+def diary_run(table, flags):
+    """Flare diary tab: early-warning level, reasons, advice, chart and a summary for the clinical team."""
+    df = diary_mod.tidy(table)
+    keys = [k for k, (label, _) in diary_mod.RED_FLAGS.items() if label in (flags or [])]
+    r = diary_mod.assess(df, keys)
+    colour = {"Low": "🟢", "Watch": "🟠", "High": "🔴", "In a flare": "🔴", "Not enough data": "⚪"}[r.level]
+    md = f"## {colour} Early-warning level: {r.level}\n"
+    if r.urgent:
+        md += "\n### ⚠️ Get help now for the red flags you ticked\n" + "\n".join(f"- **{u}**" for u in r.urgent) + "\n"
+    md += "\n**What the diary shows** (latest day compared with your own usual level):\n" + "\n".join(f"- {w}" for w in r.reasons)
+    if r.advice:
+        md += "\n\n**What you can do**\n" + "\n".join(f"- {a}" for a in r.advice)
+    md += ("\n\n<small>How this works: a points score built from the changes seen the day before a flare in daily "
+           "diaries of people with axial SpA (Project Nightingale, Bath): more pain, more fatigue, more "
+           "anti-inflammatory use and less exercise. It is general information, not personal medical advice.</small>")
+    fig = charts.diary_chart(df) if len(df) else None
+    return md, fig, diary_mod.clinician_summary(df, r)
+
+
 def feedback_text(role, useful, clear, trust, best, missing, would_use):
     """Plain-text evaluation for people who cannot open Microsoft Forms."""
     return (f"Subject: SpA-Sentinel evaluation feedback\n\nRole: {role}\nUsefulness (1-5): {useful}\n"
@@ -259,6 +279,7 @@ the AI. **It never prescribes: any change to treatment needs a clinician's sign-
 | Raised CRP check | compares today's CRP with the patient's **own** usual range and gives the chance of infection (model M2) | load *Patient A*, then *Patient A with sepsis signs* |
 | Organ-spread risk | 12-month risk of new bowel disease (IBD) or kidney involvement (model M3) | shown under the CRP check |
 | Flare outlook | chance of a flare in the next 14 days from a weekly check-in (model M1) | move the BASDAI slider up to 7 |
+| Flare diary | daily pain, fatigue, stiffness, sleep, painkillers and exercise compared with your own usual level; early warning, self-care advice, red flags and a summary for your team | load *Flare building*, then *In a flare* |
 | Drug choice | chance of a good response to a TNF inhibitor, the reasons behind it, and safety checks (model M4) | tick *Has IBD* or untick TB screening |
 | Alert card | a wallet card telling A&E and GP staff the patient's usual CRP | press *Make card* |
 | ROI calculator | costs and savings for an NHS trust over several years | set *Trusts sharing the build cost* to 3 |
@@ -296,7 +317,7 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
         with gr.Row(elem_classes=["navbar"]):
             nav = {k: gr.Button(lbl, size="sm", min_width=90, elem_classes=["jump"]) for k, lbl in
                    [("start", "🏠 Start"), ("early", "🔎 Detect"), ("crp", "🩸 CRP"),
-                    ("flare", "📈 Flare"), ("drug", "💊 Drugs"), ("card", "🪪 Card"), ("roi", "💷 ROI"),
+                    ("flare", "📈 Flare"), ("diary", "📓 Diary"), ("drug", "💊 Drugs"), ("card", "🪪 Card"), ("roi", "💷 ROI"),
                     ("perf", "📊 Evidence"), ("fb", "💬 Evaluate")]}
         with gr.Tabs(selected="start") as tabs:
             with gr.Tab("1. Start here", id="start"):
@@ -321,6 +342,9 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
                     c_perf = gr.Button("📊 Model evidence\nHow well each model scored", elem_classes=["jump", "card"])
                     c_fb = gr.Button("💬 Evaluate this tool\nShort anonymous form for clinicians", elem_classes=["jump", "card"])
                     c_about = gr.Button("ℹ️ About\nHow it works, code and licence", elem_classes=["jump", "card"])
+                with gr.Row():
+                    c_diary = gr.Button("📓 Flare diary (new)\nDaily symptoms, early warning of a flare, self-care advice and a summary for your team",
+                                        elem_classes=["jump", "card", "go3d"])
                 gr.Markdown(START_MD)
 
             with gr.Tab("2. Early detection", id="early"):
@@ -437,6 +461,26 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
                 f_plot = gr.Plot(label="Flare risk")
                 f_btn.click(flare, [f_crp, f_base, f_crp_ch, f_basdai, f_bch, f_sleep, f_steps, f_weeks, f_bio, f_low], [f_out, f_plot])
 
+            with gr.Tab("4b. Flare diary", id="diary"):
+                gr.Markdown("## Flare diary\nFor people living with AS (and the teams who support them). Record a few "
+                            "numbers each day, or load a made-up example diary. The diary compares the latest day "
+                            "with your **own** usual level and warns early when the pattern looks like a flare "
+                            "starting. **Please do not enter your name or other personal details.**")
+                with gr.Row():
+                    d_sample = gr.Dropdown(list(diary_mod.SAMPLES), value="Flare building", label="Example diary (made-up)")
+                    d_load = gr.Button("Load example", elem_classes=["jump"])
+                d_table = gr.Dataframe(value=diary_mod.SAMPLES["Flare building"], headers=diary_mod.COLUMNS,
+                                       col_count=(len(diary_mod.COLUMNS), "fixed"), row_count=(14, "dynamic"),
+                                       interactive=True, label="Diary: one row per day, oldest first (edit any cell)")
+                d_flags = gr.CheckboxGroup([v[0] for v in diary_mod.RED_FLAGS.values()],
+                                           label="Red flags: tick any you have now (these always need prompt help)")
+                d_btn = gr.Button("Check my diary", variant="primary")
+                d_out = gr.Markdown()
+                d_plot = gr.Plot(label="Your diary")
+                d_sum = gr.Textbox(label="Summary to share with your rheumatology team (copy and paste)", lines=12)
+                d_load.click(lambda k: diary_mod.SAMPLES[k], d_sample, d_table)
+                d_btn.click(diary_run, [d_table, d_flags], [d_out, d_plot, d_sum])
+
             with gr.Tab("5. Drug choice", id="drug"):
                 gr.Markdown("When a biologic is being chosen: safety checks on the options, and the chance of a good "
                             "response to a TNF inhibitor, with the reasons behind the estimate.")
@@ -551,7 +595,7 @@ The early detection screening model uses public, anonymised NHANES 2009-2010 sur
         for k, b in nav.items():
             b.click(lambda k=k: gr.Tabs(selected=k), None, tabs)
         for b, k in [(c_early, "early"), (c_crp, "crp"), (c_flare, "flare"), (c_drug, "drug"), (c_card, "card"),
-                     (c_roi, "roi"), (c_perf, "perf"), (c_fb, "fb"), (c_about, "about")]:
+                     (c_roi, "roi"), (c_perf, "perf"), (c_fb, "fb"), (c_about, "about"), (c_diary, "diary")]:
             b.click(lambda k=k: gr.Tabs(selected=k), None, tabs)
         crp_outputs = [verdict, gauge, plot_crp, plot_inf, plot_org, rules_out, risk_out, summary_out]
         q_a.click(lambda: gr.Tabs(selected="crp"), None, tabs).then(load_patient_a, None, crp_inputs) \
