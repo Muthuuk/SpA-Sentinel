@@ -72,6 +72,20 @@ FEEDBACK_EMAIL = "muthu.ramachandran@forti5.tech"
 FEEDBACK_FORM_URL = ("https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=avQQIp-I0UecSYeCHmv1UQ3bz4pAts1IrL2vItohW7FUM1FKN0JERjNON0lPSEpMWU5CSFVDSzY1VS4u"
                      "&r2f3eb0c5080a474b989b28d08591d169=%22SpA-Sentinel%22")
 
+# Shared video for all the AI agent apps: why AI agents, their benefits and safety, shown with Trust-Sentinel.
+# Set to "" to hide the panel. Uses youtube-nocookie.com so no tracking cookies are set until the viewer presses play.
+WHY_AGENTS_VIDEO_ID = "k60rONKJUDI"
+
+
+def video_html(video_id: str, title: str) -> str:
+    """A responsive 16:9 YouTube player with a plain link underneath, in case a network blocks embedded video."""
+    return ('<div style="max-width:760px;margin:0 auto"><div style="position:relative;padding-top:56.25%">'
+            f'<iframe src="https://www.youtube-nocookie.com/embed/{video_id}?rel=0" title="{title}" loading="lazy" '
+            'allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen '
+            'style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px"></iframe></div>'
+            f'<p style="text-align:center">Cannot see the video? <a href="https://youtu.be/{video_id}" target="_blank" '
+            'rel="noopener">Watch it on YouTube</a>.</p></div>')
+
 CONSENT_TEXT = f"""
 ## SpA-Sentinel: research tool notice
 
@@ -313,6 +327,9 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
         gr.Markdown("# SpA-Sentinel\n**AI agent for ankylosing spondylitis: flare forecasting, flare-or-infection "
                     "checks for a raised CRP, organ-spread risk and drug-choice support.**")
         gr.Markdown(f"⚠️ {DISCLAIMER}", elem_id="banner")
+        if WHY_AGENTS_VIDEO_ID:
+            with gr.Accordion("▶ Why AI agents? Benefits and safety, with Trust-Sentinel", open=False):
+                gr.HTML(video_html(WHY_AGENTS_VIDEO_ID, "Why AI agents? Benefits and safety, with Trust-Sentinel"))
 
         with gr.Row(elem_classes=["navbar"]):
             nav = {k: gr.Button(lbl, size="sm", min_width=90, elem_classes=["jump"]) for k, lbl in
