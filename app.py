@@ -75,6 +75,8 @@ FEEDBACK_FORM_URL = ("https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=a
 # Shared video for all the AI agent apps: why AI agents, their benefits and safety, shown with Trust-Sentinel.
 # Set to "" to hide the panel. Uses youtube-nocookie.com so no tracking cookies are set until the viewer presses play.
 WHY_AGENTS_VIDEO_ID = "k60rONKJUDI"
+# This app's own guided tour, shown open at the top of the Start page ("" hides it).
+TOUR_VIDEO_ID = "PWUOHZ7Fzp8"
 
 
 def video_html(video_id: str, title: str) -> str:
@@ -340,6 +342,9 @@ with gr.Blocks(title="SpA-Sentinel - AS AI agent (research demo)") as demo:
             with gr.Tab("1. Start here", id="start"):
                 gr.Markdown("## Start here\n**Press a button to jump straight to a feature**, or scroll down for the "
                             "user guide. The bar at the top jumps to any feature from any page.")
+                if TOUR_VIDEO_ID:
+                    with gr.Accordion("▶ New here? Watch the guided tour (under 2 minutes)", open=True):
+                        gr.HTML(video_html(TOUR_VIDEO_ID, "SpA-Sentinel: guided tour"))
                 with gr.Row():
                     q_a = gr.Button("▶ Raised CRP: flare or infection?\nPatient A from the paper, assessed in one click",
                                     elem_classes=["jump", "card", "go3d"])
