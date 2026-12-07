@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use SpA-Sentinel, please cite it as below."
+title: "SpA-Sentinel: AI agent for ankylosing spondylitis - early detection, flare-or-infection checks, organ-spread risk and drug-choice support (research demonstrator)"
+version: "1.1.0"
+date-released: 2026-12-07
+type: software
+license: MIT
+repository-code: "https://github.com/Muthuuk/spa-sentinel"
+url: "https://spa-sentinel.onrender.com"
+authors:
+  - family-names: Ramachandran
+    given-names: Muthu
+    affiliation: "Forti5 Technologies Ltd, UK; CAIDS, University of South Africa"
+    orcid: "https://orcid.org/0000-0002-5303-3100"
+keywords:
+  - ankylosing spondylitis
+  - axial spondyloarthritis
+  - AI agent
+  - clinical decision support
+  - explainable AI
