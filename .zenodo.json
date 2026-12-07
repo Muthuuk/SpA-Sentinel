@@ -9,8 +9,17 @@
       "orcid": "0000-0002-5303-3100"
     }
   ],
-  "keywords": ["ankylosing spondylitis", "axial spondyloarthritis", "AI agent", "clinical decision support",
-               "explainable AI", "early detection", "NHANES", "rheumatology"],
+  "keywords": [
+    "ankylosing spondylitis",
+    "axial spondyloarthritis",
+    "AI agent",
+    "clinical decision support",
+    "explainable AI",
+    "early detection",
+    "NHANES",
+    "rheumatology"
+  ],
   "license": "MIT",
-  "access_right": "open"
+  "access_right": "open",
+  "version": "1.1.0"
 }
